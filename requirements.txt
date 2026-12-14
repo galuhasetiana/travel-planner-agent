@@ -1,7 +1,6 @@
 networkx
 rapidfuzz
 ollama
-openai
 pydantic
 python-dotenv
 pytest

@@ -7,7 +7,7 @@ The same travel-planning problem is solved three ways so the differences can be 
 | Version | Folder | How it decides | Touches the environment? |
 | --- | --- | --- | --- |
 | A — Classical agent | `agent/` | Fixed rules + Dijkstra (NetworkX), regex + RapidFuzz for input | Yes, in a fixed order |
-| B — LLM-only | `llm/` | Qwen via Ollama, multi-turn chat, no tools | No |
+| B — LLM-only | `llm/` | Qwen via Ollama (`ollama` library), multi-turn chat, no tools | No |
 | C — Agentic AI | `agentic_ai/` | Qwen chooses the next tool in an observe → decide → act loop | Yes, order chosen by the LLM |
 
 All three run the same 9-step flow:
@@ -21,6 +21,8 @@ All three run the same 9-step flow:
 7. User approves
 8. Agent books with the user's permission
 9. Agent gives a final checklist report
+
+Team documents: [`docs/blueprint.md`](docs/blueprint.md) (decisions, contracts, data, tasks) and [`docs/prd.md`](docs/prd.md) (requirements). If they differ, the blueprint wins.
 
 ## Setup
 
@@ -37,6 +39,8 @@ ollama pull qwen2.5:7b
 
 No API key is needed. The LLM runs locally.
 
+Context window: `NUM_CTX` in `.env` (default 16384) is used by Version B and C. Every call logs `prompt_eval_count`; Version C trims its history above 85% of the window and keeps the important state (approvals, bookings) in code. Raise to 32768 only if `ollama ps` still shows 100% GPU.
+
 ## Run
 
 ```bash
@@ -50,6 +54,7 @@ pytest                            # unit tests (budget guard, approval)
 ## Project structure
 
 ```
+docs/                   blueprint.md (how we work) and prd.md (requirements)
 environment.py          shared data + tools (used by A and C, never by B)
 data/                   hotels, destinations, transport, OSM graph (final phase)
 scripts/                one-off script to build data from OpenStreetMap

@@ -1,6 +1,6 @@
 """Step-5 approval must never count as step-7 approval. Owner: package 3."""
 
-from agentic_ai.agentic_app import Approval
+from agentic_ai.approval import Approval
 
 
 class FakeUser:
