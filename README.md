@@ -45,7 +45,8 @@ Context window: `NUM_CTX` in `.env` (default 16384) is used by Version B and C. 
 
 ```bash
 python -m agent.agent --scenario S1
-python -m llm.llm_app --scenario S1 --prompt 1
+python -m llm.llm_app --scenario S1 --prompt 1   # chat only (1 = simple, 2 = structured)
+python run_experiment.py --scenario S1 --prompt both   # Version B, saved to outputs/ with state_after
 python -m agentic_ai.agentic_app --scenario S1
 python run_experiment.py          # all versions × all scenarios → outputs/summary.csv
 pytest                            # unit tests (budget guard, approval)
