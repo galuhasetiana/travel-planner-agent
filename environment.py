@@ -10,38 +10,66 @@ All prices, rooms, seats, opening hours and style tags are SIMULATED.
 """
 
 import copy
+import itertools
+import json
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import networkx as nx
 
 from common.scenarios import SCENARIOS
 
-# ---------------------------------------------------------------------------
-# 1. Location graph (progress phase: simulated km, chosen to match the report)
-# ---------------------------------------------------------------------------
-GRAPH = nx.Graph()
-GRAPH.add_edge("Braga", "Gedung Sate", km=17.5)
-GRAPH.add_edge("Gedung Sate", "Farmhouse Lembang", km=12.5)
-GRAPH.add_edge("Braga", "Farmhouse Lembang", km=27.5)
+DATA_DIR = Path(__file__).parent / "data"
 
-LOCATION_ALIASES = {
-    "braga": "Braga",
-    "jalan braga": "Braga",
-    "jl braga": "Braga",
-    "gedung sate": "Gedung Sate",
-    "farmhouse": "Farmhouse Lembang",
-    "farm house": "Farmhouse Lembang",
-    "farmhouse lembang": "Farmhouse Lembang",
+# ---------------------------------------------------------------------------
+# 1. Destinations and location graph (SIMULATED until the OSM step, #7-#10)
+# ---------------------------------------------------------------------------
+# data/destinations.json: names are real places; styles, fees, hours, visit time simulated.
+DESTINATIONS: dict = {
+    k: v for k, v in json.loads((DATA_DIR / "destinations.json").read_text(encoding="utf-8")).items()
+    if not k.startswith("_")
 }
+NAME_TO_ID = {d["name"]: dest_id for dest_id, d in DESTINATIONS.items()}
+
+# Words the user may type for a place (lower case) -> official name.
+LOCATION_ALIASES: dict[str, str] = {}
+for _d in DESTINATIONS.values():
+    LOCATION_ALIASES[_d["name"].lower()] = _d["name"]
+    for _alias in _d["aliases"]:
+        LOCATION_ALIASES[_alias] = _d["name"]
+
+# Simulated roads: (a, b, km, travel hours). The first three edges are the numbers of the
+# assignment document (RT1 30 km / 7 h, RT3 40 km / 7.5 h, RT2 45 km / 8 h). Every other
+# place hangs on the graph without creating a shorter path between those three.
+SIM_EDGES = [
+    ("Braga", "Gedung Sate", 17.5, 1.5),
+    ("Gedung Sate", "Farmhouse Lembang", 12.5, 1.0),
+    ("Braga", "Farmhouse Lembang", 27.5, 2.0),
+    ("Gedung Sate", "Museum Geologi", 2.0, 0.25),
+    ("Gedung Sate", "Saung Angklung Udjo", 8.0, 0.75),
+    ("Gedung Sate", "Taman Hutan Raya Djuanda", 10.0, 0.75),
+    ("Taman Hutan Raya Djuanda", "Farmhouse Lembang", 9.0, 0.75),
+    ("Braga", "Cihampelas Walk", 6.0, 0.5),
+    ("Braga", "Trans Studio Bandung", 7.0, 0.5),
+    ("Braga", "Kawah Putih", 45.0, 2.5),
+    ("Farmhouse Lembang", "Floating Market Lembang", 3.0, 0.25),
+    ("Farmhouse Lembang", "Tangkuban Perahu", 10.0, 0.75),
+    ("Farmhouse Lembang", "Dusun Bambu", 8.0, 0.5),
+    ("Dusun Bambu", "Tangkuban Perahu", 9.0, 0.75),
+]
+GRAPH = nx.Graph()
+for _a, _b, _km, _h in SIM_EDGES:
+    GRAPH.add_edge(_a, _b, km=_km, hours=_h)
 
 LOCAL_RATE_PER_KM = 2_000  # base local transport tariff (simulated)
 
-# Progress phase: three fixed visiting orders.
-ROUTES = [
-    {"id": "RT1", "stops": ["Braga", "Gedung Sate", "Farmhouse Lembang"], "duration_h": 7.0},
-    {"id": "RT2", "stops": ["Farmhouse Lembang", "Braga", "Gedung Sate"], "duration_h": 8.0},
-    {"id": "RT3", "stops": ["Gedung Sate", "Farmhouse Lembang", "Braga"], "duration_h": 7.5},
-]
+# Names kept from the assignment document for the three orders of the S1 places.
+# Any other visiting order gets an id built from the destination ids, e.g. RT-D02-D07.
+KNOWN_ROUTE_IDS = {
+    ("Braga", "Gedung Sate", "Farmhouse Lembang"): "RT1",
+    ("Farmhouse Lembang", "Braga", "Gedung Sate"): "RT2",
+    ("Gedung Sate", "Farmhouse Lembang", "Braga"): "RT3",
+}
 
 # ---------------------------------------------------------------------------
 # 2. Accommodations (progress phase: fictional hotels; final: data/hotels.json)
@@ -89,28 +117,52 @@ def route_distance(stops: list[str]) -> float:
     )
 
 
-def get_routes(destinations: list[str], departure_time: str) -> list[dict]:
-    """Observe: every available visiting order for the destinations, shortest first.
+def route_travel_hours(stops: list[str]) -> float:
+    """Driving time along the same Dijkstra paths (shortest by km)."""
+    total = 0.0
+    for a, b in zip(stops, stops[1:]):
+        path = nx.dijkstra_path(GRAPH, a, b, weight="km")
+        total += sum(GRAPH[u][v]["hours"] for u, v in zip(path, path[1:]))
+    return total
 
+
+def _route_id(stops: tuple[str, ...]) -> str:
+    return KNOWN_ROUTE_IDS.get(stops) or "RT-" + "-".join(NAME_TO_ID[s] for s in stops)
+
+
+def get_routes(destinations: list[str], departure_time: str) -> list[dict]:
+    """Observe: every visiting order for the destinations, shortest first.
+
+    A reversed order has the same distance and time, so only one of each pair is kept.
+    duration = visit time of every stop + driving time. Unknown names give [].
     departure_time: "HH:MM". Also remembers the result so bookings can refer to route_id.
     """
     global LAST_ROUTES
+    LAST_ROUTES = {}
+    stops_wanted = list(dict.fromkeys(destinations))  # drop duplicates, keep order
+    if not stops_wanted or any(name not in NAME_TO_ID for name in stops_wanted):
+        return []
     start = datetime.strptime(departure_time, "%H:%M")
-    wanted = set(destinations)
-    result = []
-    for r in ROUTES:
-        if set(r["stops"]) != wanted:
+    visit_h = sum(DESTINATIONS[NAME_TO_ID[n]]["visit_h"] for n in stops_wanted)
+
+    seen, result = set(), []
+    for order in itertools.permutations(stops_wanted):
+        if order in seen:
             continue
-        km = route_distance(r["stops"])
+        seen.update({order, order[::-1]})
+        if order[::-1] in KNOWN_ROUTE_IDS:  # keep the orientation named in the document
+            order = order[::-1]
+        km = route_distance(list(order))
+        duration = visit_h + route_travel_hours(list(order))
         result.append({
-            "id": r["id"],
-            "stops": r["stops"],
+            "id": _route_id(order),
+            "stops": list(order),
             "distance_km": km,
-            "duration_h": r["duration_h"],
-            "finish": (start + timedelta(hours=r["duration_h"])).strftime("%H:%M"),
+            "duration_h": duration,
+            "finish": (start + timedelta(hours=duration)).strftime("%H:%M"),
             "transport_cost": int(km * LOCAL_RATE_PER_KM),
         })
-    result.sort(key=lambda x: x["distance_km"])
+    result.sort(key=lambda x: (x["distance_km"], x["duration_h"], x["id"]))
     LAST_ROUTES = {r["id"]: r for r in result}
     return result
 
@@ -167,8 +219,21 @@ def book_accommodation(accommodation_id: str, route_id: str) -> dict:
 # 4. Final-phase tools (same contract; implement after the progress demo)
 # ---------------------------------------------------------------------------
 def search_destinations(styles: list[str], max_fee: int | None = None) -> list[dict]:
-    """Destinations with at least one matching style tag (data/destinations.json)."""
-    raise NotImplementedError("final phase — package 1")
+    """Observe: destinations with at least one matching style tag and entry fee <= max_fee.
+
+    Returned in id order; ranking is the caller's decision (Version A: Rule R).
+    """
+    wanted = {s.lower() for s in styles}
+    found = []
+    for dest_id, d in DESTINATIONS.items():
+        if not wanted & set(d["styles"]):
+            continue
+        if max_fee is not None and d["entry_fee"] > max_fee:
+            continue
+        found.append({"id": dest_id, "name": d["name"], "area": d["area"], "styles": d["styles"],
+                      "entry_fee": d["entry_fee"], "open": d["open"], "close": d["close"],
+                      "visit_h": d["visit_h"], "outdoor": d["outdoor"]})
+    return found
 
 
 def search_transport(kind: str, origin: str | None = None, route_id: str | None = None) -> list[dict]:
@@ -182,12 +247,18 @@ def book_transport(transport_id: str) -> dict:
 
 
 def get_entry_fees(route_id: str) -> int:
-    """Sum of destination entry fees on a route. Progress phase: no fee data yet → 0."""
+    """Sum of destination entry fees on a route.
+
+    Still 0: fees are added to the budget together with tickets and local transport (#27),
+    so every total in the outputs changes in one step instead of twice.
+    """
     return 0
 
 
 if __name__ == "__main__":
     reset("S1")
+    print(search_destinations(["alam", "budaya"], max_fee=500_000))
+    print(get_routes(["Gedung Sate", "Museum Geologi"], "08:00"))
     for r in get_routes(["Braga", "Gedung Sate", "Farmhouse Lembang"], "08:00"):
         print(r)
     print(search_accommodations(440_000))
