@@ -66,12 +66,14 @@ class Trace:
         return "\n".join(self.lines)
 
 
-def run(scenario: str, interactive: bool = False, run_no: int = 1) -> RunResult:
+def run(scenario: str, interactive: bool = False, run_no: int = 1, text: str | None = None) -> RunResult:
+    """scenario sets the world (rooms available) and the scripted answers.
+    text replaces the scenario's request sentence when given (own input)."""
     env.reset(scenario)
     user = User(None if interactive else scenario)
     log = Trace()
     t0 = time.perf_counter()
-    text = SCENARIOS[scenario]["input"]
+    text = text or SCENARIOS[scenario]["input"]
     result = RunResult(version="A", scenario=scenario, run=run_no, input=text)
     tool_calls = 0
 
@@ -162,7 +164,12 @@ def run(scenario: str, interactive: bool = False, run_no: int = 1) -> RunResult:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--scenario", default="S1")
-    ap.add_argument("--interactive", action="store_true", help="answer steps 5 and 7 on the keyboard")
+    ap.add_argument("--scenario", default="S1", help="world state: S1 H1 full, S5 all rooms free, ...")
+    ap.add_argument("--interactive", action="store_true",
+                    help="type the request and answer steps 5 and 7 on the keyboard")
+    ap.add_argument("--text", help='own request, e.g. "Braga, Gedung Sate, Farmhouse 08:00 Rp500.000"')
     args = ap.parse_args()
-    run(args.scenario, args.interactive)
+    request = args.text
+    if args.interactive and not request:
+        request = input("Your request (Enter = the scenario's example sentence):\n> ").strip() or None
+    run(args.scenario, args.interactive, text=request)

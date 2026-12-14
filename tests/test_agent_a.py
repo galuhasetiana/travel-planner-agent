@@ -57,3 +57,14 @@ def test_trace_file_contains_user_answers(tmp_path):
     run("S1")
     trace = (tmp_path / "S1_A_1.txt").read_text(encoding="utf-8")
     assert "[User] step 5:" in trace and "[User] step 7:" in trace
+
+
+def test_own_text_replaces_scenario_input():
+    r = run("S5", text="jl braga, gedung sate, farmhous lembang jam 7.30 budget Rp 300.000")
+    assert r.input.startswith("jl braga")
+    assert r.total_cost == 210000 and r.all_booked
+
+
+def test_own_text_missing_budget_stops_rule0():
+    r = run("S5", text="mau ke braga, gedung sate dan farmhouse jam 08:00")
+    assert r.route_id is None and "missing budget" in r.final_text
