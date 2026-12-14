@@ -17,54 +17,12 @@ import ollama
 import environment as env
 from common.budget import budget_check
 from common.llm_options import HOST, MODEL, context_usage, options
-from common.scenarios import is_affirmative
+from agentic_ai.approval import Approval
 from agentic_ai.schema import AgentStep
 
 MAX_STEPS = 20
 KEEP_LAST_STEPS = 6   # steps kept in full when the history is trimmed
 client = ollama.Client(host=HOST)
-
-
-class Approval:
-    """Records the user's decisions. Rules: see 'Kontrak antar-modul' in the blueprint."""
-
-    def __init__(self):
-        self.chosen_destinations: list[str] = []
-        self.approved_route: str | None = None
-        self.final_plan_ready = False   # search_* called after step 5 approval
-        self.final_approved = False
-
-    def ask(self, args: dict, user) -> dict:
-        """Handle ask_user(question, step, route_id). Refuses step 7 if the final plan is not ready."""
-        step = args.get("step")
-        if step == 7 and not (self.approved_route and self.final_plan_ready):
-            return {"error": "step 7 needs an approved route (step 5) and a final plan "
-                             "(call search_accommodations / search_transport first)"}
-        answer = user.answer(args.get("question", ""), step)
-        if step == 5 and is_affirmative(answer):
-            self.approved_route = args.get("route_id")
-            self.final_plan_ready = False
-        if step == 7 and is_affirmative(answer):
-            self.final_approved = True
-        return {"answer": answer}
-
-    def observe(self, action: str) -> None:
-        """Note that a search for the final plan happened after the route was approved."""
-        if self.approved_route and action in ("search_accommodations", "search_transport"):
-            self.final_plan_ready = True
-
-    def summary(self) -> dict:
-        """The facts the agent must never forget. Kept in code, re-sent to the LLM every call."""
-        return {
-            "chosen_destinations": self.chosen_destinations,
-            "approved_route": self.approved_route,
-            "final_plan_ready": self.final_plan_ready,
-            "final_approved": self.final_approved,
-            "bookings": [
-                {k: b[k] for k in ("type", "item_id", "price", "status")}
-                for b in env.snapshot()["bookings"]
-            ],
-        }
 
 
 def build_messages(history: list[dict], approval: Approval, trim: bool) -> list[dict]:

@@ -1,7 +1,8 @@
 """Trimming the history must keep the system prompt, the request and the controller state."""
 
 import environment as env
-from agentic_ai.agentic_app import KEEP_LAST_STEPS, Approval, build_messages
+from agentic_ai.agentic_app import KEEP_LAST_STEPS, build_messages
+from agentic_ai.approval import Approval
 
 
 def make_history(n_steps):
