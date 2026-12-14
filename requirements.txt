@@ -1,0 +1,8 @@
+networkx
+rapidfuzz
+ollama
+openai
+pydantic
+python-dotenv
+pytest
+# osmnx            # only needed to run scripts/build_osm_data.py (final phase)
