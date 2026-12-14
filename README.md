@@ -22,6 +22,8 @@ All three run the same 9-step flow:
 8. Agent books with the user's permission
 9. Agent gives a final checklist report
 
+Team documents: [`docs/blueprint.md`](docs/blueprint.md) (decisions, contracts, data, tasks) and [`docs/prd.md`](docs/prd.md) (requirements). If they differ, the blueprint wins.
+
 ## Setup
 
 Requirements: Python 3.11+, [Ollama](https://ollama.com) running on `localhost:11434`.
@@ -52,6 +54,7 @@ pytest                            # unit tests (budget guard, approval)
 ## Project structure
 
 ```
+docs/                   blueprint.md (how we work) and prd.md (requirements)
 environment.py          shared data + tools (used by A and C, never by B)
 data/                   hotels, destinations, transport, OSM graph (final phase)
 scripts/                one-off script to build data from OpenStreetMap
