@@ -3,34 +3,32 @@ llm/llm_app.py — Version B: LLM-only (multi-turn chat, no tools, no environmen
 Owner: package 2.
 
 Forbidden here: importing environment.py, defining tools, using the JSON `format` option.
+Uses the `ollama` library (not the OpenAI SDK) so num_ctx is set the same way as in Version C.
 """
 
 import argparse
-import os
 
 import ollama
-from dotenv import load_dotenv
 
+from common.llm_options import HOST, MODEL, context_usage, options
 from common.scenarios import SCENARIOS
 from llm.prompts import PROMPTS
 
-load_dotenv()
-MODEL = os.getenv("MODEL_NAME", "qwen2.5:7b")
-TEMPERATURE = float(os.getenv("TEMPERATURE", "0"))
-SEED = int(os.getenv("SEED", "1"))
-client = ollama.Client(host=os.getenv("OLLAMA_HOST", "http://localhost:11434"))
+client = ollama.Client(host=HOST)
 
 
-def chat(messages: list[dict]) -> str:
-    reply = client.chat(model=MODEL, messages=messages,
-                        options={"temperature": TEMPERATURE, "seed": SEED})
-    return reply.message.content
+def chat(messages: list[dict]) -> tuple[str, dict]:
+    """One LLM turn. Returns the text and how much of the context window was used."""
+    reply = client.chat(model=MODEL, messages=messages, options=options())
+    return reply.message.content, context_usage(reply)
 
 
 def run(scenario: str, prompt_id: int) -> None:
     request = SCENARIOS[scenario]["input"]
     messages = [{"role": "user", "content": PROMPTS[prompt_id].format(request=request)}]
-    print(chat(messages))
+    text, usage = chat(messages)
+    print(text)
+    print(f"[Context] {usage}")
     # TODO final phase: continue the chat for steps 3, 5, 7 with scripted user turns
     #      (common.user.User), record claimed_booking, save with common.result.save(...)
 

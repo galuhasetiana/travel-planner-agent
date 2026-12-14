@@ -7,7 +7,7 @@ The same travel-planning problem is solved three ways so the differences can be 
 | Version | Folder | How it decides | Touches the environment? |
 | --- | --- | --- | --- |
 | A — Classical agent | `agent/` | Fixed rules + Dijkstra (NetworkX), regex + RapidFuzz for input | Yes, in a fixed order |
-| B — LLM-only | `llm/` | Qwen via Ollama, multi-turn chat, no tools | No |
+| B — LLM-only | `llm/` | Qwen via Ollama (`ollama` library), multi-turn chat, no tools | No |
 | C — Agentic AI | `agentic_ai/` | Qwen chooses the next tool in an observe → decide → act loop | Yes, order chosen by the LLM |
 
 All three run the same 9-step flow:
@@ -36,6 +36,8 @@ ollama pull qwen2.5:7b
 ```
 
 No API key is needed. The LLM runs locally.
+
+Context window: `NUM_CTX` in `.env` (default 16384) is used by Version B and C. Every call logs `prompt_eval_count`; Version C trims its history above 85% of the window and keeps the important state (approvals, bookings) in code. Raise to 32768 only if `ollama ps` still shows 100% GPU.
 
 ## Run
 
