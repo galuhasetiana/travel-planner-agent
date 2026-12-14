@@ -15,6 +15,7 @@ class RunResult:
     version: str                      # "A", "B" or "C"
     scenario: str
     run: int = 1
+    variant: str = ""                 # Version B prompt name ("simple"/"structured"); "" otherwise
     model: str | None = None          # None for Version A
     input: str = ""
     user_turns: list = field(default_factory=list)
@@ -35,9 +36,10 @@ class RunResult:
 
 
 def save(result: RunResult, trace: str = "") -> Path:
-    """Write <scenario>_<version>_<run>.json and the trace .txt into outputs/."""
+    """Write <scenario>_<version>[-<variant>]_<run>.json and the trace .txt into outputs/."""
     OUTPUT_DIR.mkdir(exist_ok=True)
-    stem = f"{result.scenario}_{result.version}_{result.run}"
+    version = f"{result.version}-{result.variant}" if result.variant else result.version
+    stem = f"{result.scenario}_{version}_{result.run}"
     path = OUTPUT_DIR / f"{stem}.json"
     path.write_text(json.dumps(asdict(result), indent=2, ensure_ascii=False), encoding="utf-8")
     if trace:
