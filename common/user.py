@@ -4,6 +4,7 @@ Owner: package 2.
 
 Interactive: answers are typed on the keyboard.
 Scripted (experiments): answers are read from SCENARIOS[s]["user_answers"] by STEP number.
+The caller logs the question and answer in its own trace (tag [User]).
 """
 
 from common.scenarios import SCENARIOS
@@ -19,8 +20,6 @@ class User:
         if self.scenario is None:
             reply = input(f"[step {step}] {question}\n> ")
         else:
-            script = SCENARIOS[self.scenario]["user_answers"]
-            reply = script.get(step, "")
-            print(f"[User] step {step}: {question} -> {reply!r}")
+            reply = SCENARIOS[self.scenario]["user_answers"].get(step, "")
         self.log.append({"step": step, "question": question, "answer": reply})
         return reply

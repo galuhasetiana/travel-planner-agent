@@ -139,11 +139,18 @@ def book_accommodation(accommodation_id: str, route_id: str) -> dict:
     if acc is None:
         return {"status": "failed", "reason": f"unknown accommodation {accommodation_id}"}
     if acc["rooms_available"] <= 0:
-        return {"status": "failed", "reason": f"{acc['name']} is fully booked"}
+        reason = f"{acc['name']} is fully booked"
+        # Failed attempts are recorded too, so the report can show them.
+        # Totals only count status == "confirmed" (common/budget.py).
+        BOOKINGS.append({"booking_id": None, "type": "hotel", "item_id": accommodation_id,
+                         "name": acc["name"], "price": acc["price"], "route_id": route_id,
+                         "status": "failed", "reason": reason})
+        return {"status": "failed", "reason": reason}
 
     acc["rooms_available"] -= 1
+    confirmed = sum(1 for b in BOOKINGS if b["status"] == "confirmed")
     booking = {
-        "booking_id": f"BK-{len(BOOKINGS) + 1:03d}",
+        "booking_id": f"BK-{confirmed + 1:03d}",
         "type": "hotel",
         "item_id": accommodation_id,
         "name": acc["name"],

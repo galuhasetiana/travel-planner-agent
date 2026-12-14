@@ -17,20 +17,21 @@ OUTPUT_DIR = Path("outputs")
 def generate_report(scenario: str, version: str, route_id: str | None, budget: int, run: int = 1) -> dict:
     """Write outputs/<scenario>_<version>_<run>_report.md and return its path and items."""
     state = env.snapshot()
-    items = [
-        {
-            "done": b["status"] == "confirmed",
-            "text": f"{b['type']}: {b['name']} ({b['booking_id']}) — Rp{b['price']:,}",
-        }
-        for b in state["bookings"]
-    ]
+    items = []
+    for b in state["bookings"]:
+        if b["status"] == "confirmed":
+            items.append({"done": True,
+                          "text": f"{b['type']}: {b['name']} ({b['booking_id']}) — Rp{b['price']:,}"})
+        else:
+            items.append({"done": False,
+                          "text": f"{b['type']}: {b['name']} — failed ({b.get('reason', 'unknown')})"})
     total = trip_total(route_id) if route_id else 0
 
     lines = [f"# Travel plan report — {scenario} (Version {version})", ""]
-    if not items:
-        lines.append("- [ ] No booking was made")
+    if not any(i["done"] for i in items):
+        lines.append("- [ ] No booking was confirmed")
     lines += [f"- [{'x' if i['done'] else ' '}] {i['text']}" for i in items]
-    lines += ["", f"Total: Rp{total:,} of Rp{budget:,}",
+    lines += ["", f"Total (planned local transport + confirmed bookings): Rp{total:,} of Rp{budget:,}",
               "", "_Prices and availability are simulated._"]
 
     OUTPUT_DIR.mkdir(exist_ok=True)
