@@ -82,3 +82,10 @@ def test_prompt_has_the_six_required_parts():
 
 def test_prompt_example_is_a_valid_step():
     assert AgentStep.model_validate(EXAMPLE_REPLY).action == "get_routes"
+
+
+def test_think_is_turned_off_only_for_qwen3(monkeypatch):
+    monkeypatch.setattr(llm, "MODEL", "qwen3:8b")
+    assert llm.extra_args() == {"think": False}
+    monkeypatch.setattr(llm, "MODEL", "qwen2.5:7b")
+    assert llm.extra_args() == {}

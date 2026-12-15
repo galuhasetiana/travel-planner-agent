@@ -24,6 +24,11 @@ client = ollama.Client(host=HOST)
 STEP_SCHEMA = AgentStep.model_json_schema()  # computed once, sent as `format` on every call
 
 
+def extra_args() -> dict:
+    """Extra chat() arguments: qwen3 has a thinking mode that must be off (blueprint: think=False)."""
+    return {"think": False} if MODEL.startswith("qwen3") else {}
+
+
 def describe_error(error: ValidationError) -> str:
     """Short, actionable text for the LLM: which field is wrong and why (not the full pydantic dump)."""
     problems = []
@@ -40,7 +45,8 @@ def next_step(messages: list[dict]) -> tuple[AgentStep | None, str | None, dict]
     Returns (step, None, usage) when the reply is valid, or (None, error_text, usage) when it is
     not. `usage` is the context-window use of this call (see common.llm_options.context_usage).
     """
-    reply = client.chat(model=MODEL, messages=messages, format=STEP_SCHEMA, options=options())
+    reply = client.chat(model=MODEL, messages=messages, format=STEP_SCHEMA, options=options(),
+                        **extra_args())
     usage = context_usage(reply)
     try:
         return AgentStep.model_validate_json(reply.message.content), None, usage
