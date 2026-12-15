@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from agentic_ai import llm
-from agentic_ai.prompts import EXAMPLE_REPLY, SYSTEM_PROMPT
-from agentic_ai.schema import ACTIONS, AgentStep
+from agentic_ai.prompts import EXAMPLE_REPLY, NOT_YET_AVAILABLE, PROMPT_ACTIONS, SYSTEM_PROMPT
+from agentic_ai.schema import AgentStep
 
 VALID = json.dumps({"thought": "look up routes", "action": "get_routes",
                     "args": {"destinations": ["Braga"], "departure_time": "08:00"}})
@@ -73,7 +73,8 @@ def test_prompt_has_the_six_required_parts():
     p = SYSTEM_PROMPT
     assert "GOAL" in p and "budget" in p                                  # 1 goal
     assert all(f"\n{n}. " in p for n in range(1, 10))                     # 2 nine steps
-    assert all(a in p for a in ACTIONS)                                   # 3 every action listed
+    assert all(a in p for a in PROMPT_ACTIONS)                            # 3 every offered action listed
+    assert not any(f"- {a}(" in p for a in NOT_YET_AVAILABLE)             #   unimplemented ones are not offered
     assert "Never invent data" in p                                       # 4 no invented data
     assert "ask_user with step=5" in p and "route_id" in p and "step=7" in p   # 5 approvals
     assert json.dumps(EXAMPLE_REPLY) in p                                 # 6 one JSON example
