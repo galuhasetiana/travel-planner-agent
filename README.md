@@ -84,6 +84,4 @@ Git rules: `main` must always run. Work on your package branch and merge through
 - Final phase: map data and place names come from OpenStreetMap — © OpenStreetMap contributors, ODbL.
 - Optional weather data: Open-Meteo (CC-BY 4.0).
 
-## AI assistance
 
-Parts of this project were drafted with AI assistance (Claude). Every member must be able to explain all of the code (assignment Rule 5).
