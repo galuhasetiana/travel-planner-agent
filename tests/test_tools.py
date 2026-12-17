@@ -89,3 +89,15 @@ def test_describe_tools_lists_every_action():
     text = describe_tools()
     for a in ("get_routes", "book_accommodation", "ask_user", "final_answer", "generate_report"):
         assert a + "(" in text
+
+
+def test_search_destinations_empty_lists_valid_styles():
+    """An English style matches nothing; the result must name the real tags so the LLM can retry."""
+    r = run_tool("search_destinations", {"styles": ["culture"]})
+    assert r["count"] == 0 and "budaya" in r["note"]
+
+
+def test_get_routes_accepts_destination_ids():
+    """The LLM may copy ids (D01) from search_destinations instead of names."""
+    r = run_tool("get_routes", {"destinations": ["D01", "D02"], "departure_time": "08:00"})
+    assert r["count"] >= 1 and set(r["items"][0]["stops"]) == {"Braga", "Gedung Sate"}

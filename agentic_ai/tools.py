@@ -49,6 +49,8 @@ def _places(value) -> list[str]:
         key = re.sub(r"[^\w\s]", " ", str(raw).lower())   # "Jl. Braga" -> "jl  braga"
         key = " ".join(key.split())
         name = env.LOCATION_ALIASES.get(key)
+        if name is None and str(raw).strip().upper() in env.DESTINATIONS:   # the LLM sometimes sends ids (D01)
+            name = env.DESTINATIONS[str(raw).strip().upper()]["name"]
         if name is None and key:                           # small typo: "gedung sat"
             match = process.extractOne(key, env.LOCATION_ALIASES.keys(), scorer=fuzz.ratio)
             if match and match[1] >= FUZZ_THRESHOLD:
@@ -101,7 +103,11 @@ def _short_list(items: list[dict], fields: tuple[str, ...]) -> dict:
 
 def _search_destinations(styles, max_fee=None) -> dict:
     found = env.search_destinations(_styles(styles), _money(max_fee, "max_fee"))
-    return _short_list(found, ("id", "name", "styles", "entry_fee", "open", "close", "visit_h", "outdoor"))
+    out = _short_list(found, ("id", "name", "styles", "entry_fee", "open", "close", "visit_h", "outdoor"))
+    if not found:   # the LLM often guesses English tags; tell it the real ones instead of letting it invent places
+        known = sorted({s for d in env.DESTINATIONS.values() for s in d["styles"]})
+        out["note"] = f"no place matches. Valid styles: {known}. Retry with these, or max_fee null."
+    return out
 
 
 def _get_routes(destinations, departure_time) -> dict:
