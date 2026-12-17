@@ -124,3 +124,22 @@ def test_ollama_down_is_reported_not_raised(monkeypatch):
     monkeypatch.setattr(app, "next_step", down)
     r = app.run("S1")
     assert r.llm_calls == 0 and r.report_file
+
+
+def test_run_signature_matches_the_contract(monkeypatch, tmp_path):
+    """run(scenario, run_no) — the 2nd positional argument is the run number, never interactive."""
+    script(monkeypatch, [FINAL])
+    monkeypatch.setattr("builtins.input", lambda *a: pytest.fail("must not ask the keyboard"))
+    r = app.run("S1", 2)
+    assert r.run == 2 and (tmp_path / "S1_C_2.json").exists()
+    with pytest.raises(TypeError):
+        app.run("S1", 1, True)            # interactive/text are keyword-only
+
+
+def test_model_text_with_arrow_does_not_crash_a_cp1252_pipe(monkeypatch):
+    import io
+    import sys
+    pipe = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", pipe)
+    script(monkeypatch, [S("final_answer", text="Braga → Gedung Sate → Farmhouse")])
+    assert app.run("S1").final_text.startswith("Braga →")

@@ -17,6 +17,7 @@ Every run writes a checklist report, even if the LLM never calls generate_report
 import argparse
 import json
 import re
+import sys
 import time
 
 import environment as env
@@ -68,6 +69,17 @@ class Trace:
 
     def text(self) -> str:
         return "\n".join(self.lines)
+
+
+def utf8_stdout() -> None:
+    """Windows consoles and pipes default to cp1252, where printing "→" from the model crashes.
+
+    Lines that still cannot be shown are printed with a replacement character instead.
+    """
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):   # stdout replaced (pytest, IDE) without reconfigure
+        pass
 
 
 def short(value, limit: int = SHOW_CHARS) -> str:
@@ -161,8 +173,13 @@ class Controller:
         return {"status": "refused", "reason": reason}
 
 
-def run(scenario: str, interactive: bool = False, run_no: int = 1, text: str | None = None) -> RunResult:
-    """One Version C run. scenario sets the world and the scripted answers; text replaces its request."""
+def run(scenario: str, run_no: int = 1, *, interactive: bool = False, text: str | None = None) -> RunResult:
+    """One Version C run (contract: run(scenario, run_no=1)).
+
+    scenario sets the world and the scripted answers; the keyword-only options are for
+    trying it by hand: interactive answers ask_user on the keyboard, text replaces the request.
+    """
+    utf8_stdout()
     env.reset(scenario)
     user = User(None if interactive else scenario)
     log = Trace()
@@ -257,4 +274,4 @@ if __name__ == "__main__":
     ap.add_argument("--text", help="own request instead of the scenario's sentence")
     ap.add_argument("--run", type=int, default=1, help="run number in the output file name")
     args = ap.parse_args()
-    run(args.scenario, args.interactive, args.run, args.text)
+    run(args.scenario, args.run, interactive=args.interactive, text=args.text)
