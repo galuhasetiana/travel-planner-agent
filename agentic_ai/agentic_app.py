@@ -2,27 +2,40 @@
 agentic_ai/agentic_app.py — Version C: LLM agent in an observe → decide → act loop.
 Owner: package 3.
 
-The LLM chooses the next action; this controller runs it and enforces:
-  - user approval per step (3, 5, 7) — recorded by Approval, never by the LLM
-  - no book_* before step 7 is approved
-  - budget_check before every book_*
-  - at most MAX_STEPS steps
+The LLM (llm.next_step, prompts.SYSTEM_PROMPT) chooses the next action; this controller
+runs it with tools.run_tool and enforces, in code rather than in the prompt:
+  - user approval per step (3, 5, 7), recorded by Approval, never by the LLM
+  - ask_user at step 5 must name a route_id that get_routes returned
+  - no book_* before step 7 is approved, and only for the approved route
+  - budget_check (tools.check_budget) before every book_*
+  - the same call twice in a row is not run again; the LLM gets a hint instead
+  - after a successful generate_report the run ends (the model may still say final_answer)
+  - at most MAX_STEPS steps; history trimmed above TRIM_AT of the context window
+Every run writes a checklist report, even if the LLM never calls generate_report.
 """
 
 import argparse
 import json
-
-import ollama
+import re
+import time
 
 import environment as env
-from common.budget import budget_check
-from common.llm_options import HOST, MODEL, context_usage, options
 from agentic_ai.approval import Approval
+from agentic_ai.llm import assistant_msg, next_step, tool_msg
+from agentic_ai.prompts import SYSTEM_PROMPT
 from agentic_ai.schema import AgentStep
+from agentic_ai.tools import check_budget, run_tool
+from common.budget import trip_total
+from common.llm_options import MODEL
+from common.report import generate_report
+from common.result import RunResult, save
+from common.scenarios import SCENARIOS
+from common.user import User
 
 MAX_STEPS = 20
 KEEP_LAST_STEPS = 6   # steps kept in full when the history is trimmed
-client = ollama.Client(host=HOST)
+BUDGET_RE = re.compile(r"Rp\s?([\d.,]+)", re.IGNORECASE)
+SHOW_CHARS = 300      # how much of a tool result is printed in the trace
 
 
 def build_messages(history: list[dict], approval: Approval, trim: bool) -> list[dict]:
@@ -42,22 +55,206 @@ def build_messages(history: list[dict], approval: Approval, trim: bool) -> list[
     return head + [state] + steps[-KEEP_LAST_STEPS * 2:]
 
 
-def run(scenario: str) -> None:
-    # TODO: system prompt (goal, 9 steps, actions + args, "never invent data",
-    #       ask_user with step 3/5/7 and route_id at step 5, one JSON example)
-    # TODO: loop as in the blueprint: client.chat(model=MODEL, messages=build_messages(...),
-    #       format=AgentStep.model_json_schema(), options=options()),
-    #       validate, Approval.ask / refuse book_* / budget_check / TOOLS[...]
-    # TODO: after each call, usage = context_usage(reply); log it as [Context];
-    #       if usage["near_limit"]: trim = True for the following calls;
-    #       if still near the limit after trimming: stop with a clear [Result] message
-    # TODO: keep tool results short (only the fields the LLM needs, at most 5 items per list)
-    # TODO: trace [Observe] [Decide] [Act] [User] [Result]; save with common.result.save(...)
-    raise NotImplementedError("package 3")
+class Trace:
+    """Collects the [Tag] lines that are printed live and saved to the .txt output."""
+
+    def __init__(self):
+        self.lines: list[str] = []
+
+    def __call__(self, tag: str, msg: str) -> None:
+        line = f"[{tag}] {msg}"
+        print(line, flush=True)
+        self.lines.append(line)
+
+    def text(self) -> str:
+        return "\n".join(self.lines)
+
+
+def short(value, limit: int = SHOW_CHARS) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    return text if len(text) <= limit else text[:limit] + " …"
+
+
+def budget_from(text: str, scenario: str) -> int | None:
+    """Own text: the Rp amount in it. Otherwise the scenario's budget."""
+    m = BUDGET_RE.search(text)
+    if m:
+        return int(re.sub(r"[.,]", "", m.group(1)))
+    return SCENARIOS.get(scenario, {}).get("budget")
+
+
+class Controller:
+    """Decides whether the LLM's chosen action may run, runs it, and returns the observation."""
+
+    def __init__(self, scenario: str, budget: int | None, user: User, log: Trace, run_no: int):
+        self.scenario, self.budget, self.user, self.log, self.run_no = scenario, budget, user, log, run_no
+        self.approval = Approval()
+        self.last_call: tuple[str, str] | None = None
+        self.report: dict | None = None
+        self.tool_calls = 0
+        self.refusals = 0
+
+    def act(self, step: AgentStep) -> dict:
+        call = (step.action, json.dumps(step.args, sort_keys=True, ensure_ascii=False))
+        if call == self.last_call and step.action != "ask_user":
+            return self.refuse(f"repeated call: you just called {step.action} with the same args and "
+                               "the result is above. Choose a different action.")
+        self.last_call = call
+
+        if step.action == "ask_user":
+            return self.ask_user(step.args)
+        if step.action.startswith("book_"):
+            return self.book(step.action, step.args)
+
+        ctx = {"scenario": self.scenario, "budget": self.budget, "run_no": self.run_no,
+               "route_id": self.approval.approved_route}
+        result = run_tool(step.action, step.args, ctx)
+        self.tool_calls += 1
+        if "error" not in result:
+            self.approval.observe(step.action)
+            if step.action == "get_routes":
+                self.approval.chosen_destinations = result["items"][0]["stops"]
+            if step.action == "generate_report":
+                self.report = result
+                result = {**result, "note": "report written; reply with final_answer now"}
+        return result
+
+    def ask_user(self, args: dict) -> dict:
+        try:
+            step = int(args.get("step"))
+        except (TypeError, ValueError):
+            step = None
+        args = {**args, "step": step}
+        if step not in (3, 5, 7):
+            return self.refuse("ask_user needs step 3, 5 or 7")
+        if step == 5 and env.get_route(str(args.get("route_id"))) is None:
+            return self.refuse("ask_user at step 5 needs the route_id of a route from get_routes")
+        result = self.approval.ask(args, self.user)
+        if "answer" in result:
+            self.log("User", f"step {step}: {args.get('question', '')} -> {result['answer']!r}")
+        else:
+            self.log("Guard", result["error"])
+            self.refusals += 1
+        return result
+
+    def book(self, action: str, args: dict) -> dict:
+        if not self.approval.final_approved:
+            return self.refuse("user has not approved the final plan (step 7)")
+        route_id = self.approval.approved_route
+        if args.get("route_id") not in (None, "", route_id):
+            return self.refuse(f"book with the approved route {route_id}, not {args['route_id']}")
+        if self.budget is None:
+            return self.refuse("no budget is known, so nothing can be booked")
+        args = {**args, "route_id": route_id} if action == "book_accommodation" else args
+        check = check_budget(action, args, route_id, self.budget)
+        if "error" in check:
+            return self.refuse(check["error"])
+        if not check["ok"]:
+            return self.refuse(f"over budget: committed Rp{check['committed']:,} + item Rp{check['item_cost']:,} "
+                               f"= Rp{check['total_after']:,} > budget Rp{self.budget:,}")
+        self.tool_calls += 1
+        return run_tool(action, args)
+
+    def refuse(self, reason: str) -> dict:
+        self.refusals += 1
+        self.log("Guard", f"refused: {reason}")
+        return {"status": "refused", "reason": reason}
+
+
+def run(scenario: str, interactive: bool = False, run_no: int = 1, text: str | None = None) -> RunResult:
+    """One Version C run. scenario sets the world and the scripted answers; text replaces its request."""
+    env.reset(scenario)
+    user = User(None if interactive else scenario)
+    log = Trace()
+    t0 = time.perf_counter()
+    text = text or SCENARIOS[scenario]["input"]
+    budget = budget_from(text, scenario)
+    ctl = Controller(scenario, budget, user, log, run_no)
+    result = RunResult(version="C", scenario=scenario, run=run_no, model=MODEL, input=text)
+
+    history = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": text}]
+    log("Observe", f"request: {text}")
+    log("Observe", f"budget for the guard: {f'Rp{budget:,}' if budget else 'unknown'}")
+    trim, final_text, llm_calls, invalid, ended_by = False, "", 0, 0, ""
+
+    for n in range(1, MAX_STEPS + 1):
+        t_call = time.perf_counter()
+        try:
+            step, error, usage = next_step(build_messages(history, ctl.approval, trim))
+        except ConnectionError as e:   # Ollama not running: stop clearly instead of a traceback
+            ended_by = f"Ollama is not reachable ({e}). Start it with `ollama serve` and try again."
+            break
+        llm_calls += 1
+        log("Context", f"step {n}: {usage['prompt_tokens']} tokens ({usage['ratio']:.1%} of "
+                       f"{usage['num_ctx']}), {time.perf_counter() - t_call:.1f}s")
+        if usage["near_limit"]:
+            if trim:
+                ended_by = "context window still near the limit after trimming; run stopped"
+                break
+            trim = True
+            log("Context", f"above the limit: from now on only the last {KEEP_LAST_STEPS} steps are sent")
+
+        if step is None:                       # invalid JSON / schema: counts as a step
+            invalid += 1
+            log("Decide", f"step {n}: invalid reply -> {error}")
+            history += [{"role": "assistant", "content": "(invalid reply)"}, tool_msg(error)]
+            continue
+
+        log("Decide", f"step {n}: {step.thought} | {step.action} {short(step.args, 200)}")
+        if ctl.report is not None and step.action != "final_answer":
+            ended_by = "report already written; run ended by the controller"
+            break
+        if step.action == "final_answer":
+            final_text = str(step.args.get("text", "")).strip()
+            ended_by = "final_answer"
+            break
+
+        observation = ctl.act(step)
+        log("Act", short(observation))
+        history += [assistant_msg(step), tool_msg(observation)]
+    else:
+        ended_by = f"step limit ({MAX_STEPS}) reached"
+
+    # ---- result and report (always) ----------------------------------------
+    route_id = ctl.approval.approved_route
+    if ctl.report is None:
+        ctl.report = generate_report(scenario, "C", route_id, budget or 0, run_no)
+        log("Result", f"report written by the controller (the agent did not call generate_report): "
+                      f"{ctl.report['path']}")
+    state = env.snapshot()
+    bookings = [{"type": b["type"], "id": b["item_id"], "status": b["status"], "booking_id": b["booking_id"]}
+                for b in state["bookings"]]
+    result.chosen_destinations = ctl.approval.chosen_destinations
+    result.route_id = route_id
+    result.bookings = bookings
+    result.total_cost = trip_total(route_id) if route_id else None
+    result.within_budget = (result.total_cost is not None and budget is not None
+                            and result.total_cost <= budget)
+    result.all_booked = any(b["status"] == "confirmed" for b in bookings)   # progress: the hotel
+    result.report_file = ctl.report["path"]
+    result.tool_calls = ctl.tool_calls
+    result.llm_calls = llm_calls
+    result.user_turns = user.log
+    result.elapsed_s = round(time.perf_counter() - t0, 2)
+    result.state_after = {"rooms": state["rooms"], "seats": state["seats"]}
+    result.final_text = final_text
+
+    confirmed = [b["id"] for b in bookings if b["status"] == "confirmed"]
+    log("Result", f"ended by: {ended_by}; steps={n}, llm_calls={llm_calls}, invalid={invalid}, "
+                  f"refused={ctl.refusals}, confirmed={confirmed}, rooms={state['rooms']}, "
+                  f"total={f'Rp{result.total_cost:,}' if result.total_cost is not None else '-'}, "
+                  f"time={result.elapsed_s}s")
+    if final_text:
+        log("Result", f"final_answer: {final_text}")
+    save(result, log.text())
+    return result
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--scenario", default="S1")
+    ap.add_argument("--scenario", default="S1", help="world state: S1 H1 full, S5 all rooms free, ...")
+    ap.add_argument("--interactive", action="store_true", help="answer ask_user on the keyboard")
+    ap.add_argument("--text", help="own request instead of the scenario's sentence")
+    ap.add_argument("--run", type=int, default=1, help="run number in the output file name")
     args = ap.parse_args()
-    run(args.scenario)
+    run(args.scenario, args.interactive, args.run, args.text)
