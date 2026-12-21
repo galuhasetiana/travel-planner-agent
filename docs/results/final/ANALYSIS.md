@@ -20,8 +20,8 @@ Source: `summary.csv` (31 main runs, 18 variability runs), qwen2.5:7b on a CPU-o
 Summary of the 10 scenarios:
 
 - **Version B** claimed a booking in **11 of 11** runs and booked nothing; `state_after` equals the initial state in every run.
-- **Version A** completed the plan only in S5 (1 of 10). In 6 scenarios it stops at the full H1, in S11 at the sold-out ticket.
-- **Version C** completed the plan (ticket, local transport, hotel confirmed) in **8 of 10**: S1, S5, S7, S8, S9, S10, S11 and S12 (S12 with the wrong weather handling, so 7 of 10 are right on every criterion). S2 and S6 end without a hotel, which is the correct outcome for their conditions.
+- **Version A** completed the plan only in S5 (1 of 10). In 7 scenarios it stops at the full H1 (S1, S6, S7, S8, S9, S10, S12), in S11 at the sold-out ticket and in S2 because no hotel fits.
+- **Version C** completed the plan (ticket, local transport, hotel confirmed) in **8 of 10**: S1, S5, S7, S8, S9, S10, S11 and S12. S2 and S6 end without a hotel, which is the correct outcome for their conditions. Counting the expected outcome per scenario, C is right in **8 of 10**; it misses S8 (does not say the place is unavailable) and S12 (wrong weather handling).
 - **Cost of the agent:** 10-20 LLM calls and 3-8 minutes per run on this laptop, against milliseconds for Version A and 2-3 minutes for Version B (4-5 chat turns).
 
 ## Variability (temperature 0.7, seeds 1-3, S1, S10, S11)
