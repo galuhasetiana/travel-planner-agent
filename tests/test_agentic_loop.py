@@ -189,7 +189,7 @@ def test_sold_out_ticket_tells_the_llm_to_take_another(monkeypatch):
     calls = script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, BOOK_T02, FINAL])
     r = app.run("S11")
     assert [(b["id"], b["status"]) for b in r.bookings] == [("T01", "failed"), ("T02", "confirmed")]
-    assert "another ticket" in calls[7][-2]["content"]   # the tool message of the failed T01
+    assert "book T05 next" in calls[7][-2]["content"]    # S11 starts 09:30: T04 (10:30) is too late, T05 (09:15) is not
 
 
 def test_budget_gone_after_the_ticket_nothing_is_booked(monkeypatch):

@@ -240,10 +240,22 @@ class Controller:
         """Price of the cheapest hotel (what a plan must still be able to pay for)."""
         return min(a["price"] for a in env.ACCOMMODATIONS.values())
 
+    def next_ticket(self) -> str:
+        """After a sold-out ticket: the cheapest other ticket that arrives in time and fits the budget."""
+        route_id = self.approval.approved_route
+        route = env.get_route(route_id)
+        limit = latest_arrival(self.request, route["duration_h"] if route else None)
+        failed = {b["item_id"] for b in env.snapshot()["bookings"] if b["status"] == "failed"}
+        for t in env.search_transport("intercity", self.request["origin"]):   # cheapest first
+            if t["id"] not in failed and (limit is None or t["arrive"] <= limit) \
+                    and budget_check("intercity", t["id"], route_id, self.budget)["ok"]:
+                return f"ticket sold out: book {t['id']} next (arrives {t['arrive']}, Rp{t['price']:,})"
+        return "ticket sold out and no other ticket arrives in time within the budget: stop and report with final_answer"
+
     def fallback(self, item: tuple[str, str] | None) -> str:
         """What to do after a failed booking, so the LLM does not have to search again."""
         if item and item[0] == "intercity":
-            return "ticket sold out: book another ticket from search_transport that still arrives in time"
+            return self.next_ticket()
         failed = {b["item_id"] for b in env.snapshot()["bookings"] if b["status"] == "failed"}
         left = [a for a in sorted(env.ACCOMMODATIONS, key=lambda k: env.ACCOMMODATIONS[k]["price"])
                 if a not in failed and budget_check("hotel", a, self.approval.approved_route, self.budget)["ok"]]
