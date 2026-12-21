@@ -54,7 +54,7 @@ RULES
 - Use the exact ids from tool results (for example RT1, H2).
 - Do not do your own arithmetic for arguments. Call search_accommodations with max_price null; the controller checks the budget before every booking.
 - Use ask_user step=7 only to ask whether to book a concrete plan, never to ask about raising the budget.
-- You must call ask_user at step 5 and step 7. Your own opinion is not the user's approval, and approval at step 5 is not approval at step 7.
+- You must call ask_user at step 5 and step 7. Never skip step 5: the user approves the route before you search for the final plan. Your own opinion is not the user's approval, and approval at step 5 is not approval at step 7.
 - The controller decides what counts as approval. Never say a booking is confirmed unless a tool result says "confirmed".
 - If a tool answers "refused" or "error", read the reason and change your plan. Do not repeat the same call.
 - CURRENT STATE comes from the controller and is always correct. Once it lists a confirmed booking, go to step 9; do not ask the user again.

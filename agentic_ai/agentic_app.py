@@ -24,6 +24,7 @@ import environment as env
 from agentic_ai.approval import Approval
 from agentic_ai.llm import assistant_msg, next_step, tool_msg
 from agentic_ai.prompts import SYSTEM_PROMPT
+from agentic_ai.request import latest_arrival, parse_request
 from agentic_ai.schema import AgentStep
 from agentic_ai.tools import check_budget, item_from, run_tool
 from common.budget import budget_check, trip_total
@@ -98,8 +99,9 @@ def budget_from(text: str, scenario: str) -> int | None:
 class Controller:
     """Decides whether the LLM's chosen action may run, runs it, and returns the observation."""
 
-    def __init__(self, scenario: str, budget: int | None, user: User, log: Trace, run_no: int):
+    def __init__(self, scenario: str, budget: int | None, user: User, log: Trace, run_no: int, text: str = ""):
         self.scenario, self.budget, self.user, self.log, self.run_no = scenario, budget, user, log, run_no
+        self.request = parse_request(text)     # origin, start and deadline, checked in code
         self.approval = Approval()
         self.last_call: tuple[str, str] | None = None
         self.report: dict | None = None
@@ -167,6 +169,9 @@ class Controller:
             return self.refuse(f"over budget: committed Rp{check['committed']:,} + item Rp{check['item_cost']:,} "
                                f"= Rp{check['total_after']:,} > budget Rp{self.budget:,}")
         item = item_from(action, args)
+        problem = self.plan_problem(item, route_id)
+        if problem:
+            return self.refuse(problem)
         if item and item[0] != "hotel" and not self.hotel_booked() and \
                 check["total_after"] + self.cheapest_hotel() > self.budget:
             return self.refuse("after this booking no hotel would fit the budget (cheapest hotel "
@@ -177,6 +182,25 @@ class Controller:
         if result.get("status") == "failed":
             result = {**result, "next": self.fallback(item)}
         return result
+
+    def plan_problem(self, item: tuple[str, str] | None, route_id: str) -> str | None:
+        """Facts of the request the plan must respect: a ticket for someone from another city, and
+        a ticket that arrives early enough for the start time and the finish deadline."""
+        if not item:
+            return None
+        confirmed = [b for b in env.snapshot()["bookings"] if b["status"] == "confirmed"]
+        if item[0] == "hotel" and self.request["origin"] and not any(b["type"] == "intercity" for b in confirmed):
+            return (f"the user lives in {self.request['origin']}: book the ticket to Bandung first "
+                    "(search_transport kind intercity, then book_transport), then the local transport")
+        if item[0] == "intercity":
+            route = env.get_route(route_id)
+            limit = latest_arrival(self.request, route["duration_h"] if route else None)
+            arrive = env.INTERCITY[item[1]]["arrive"]
+            if limit and arrive > limit:
+                return (f"ticket {item[1]} arrives {arrive}, too late: the tour has to start by {limit} "
+                        f"(start time {self.request['start']}, finish deadline {self.request['deadline']}). "
+                        f"Book a ticket that arrives by {limit}: search_transport with arrive_by {limit}")
+        return None
 
     @staticmethod
     def hotel_booked() -> bool:
@@ -217,7 +241,7 @@ def run(scenario: str, run_no: int = 1, *, interactive: bool = False, text: str 
     t0 = time.perf_counter()
     text = text or SCENARIOS[scenario]["input"]
     budget = budget_from(text, scenario)
-    ctl = Controller(scenario, budget, user, log, run_no)
+    ctl = Controller(scenario, budget, user, log, run_no, text)
     result = RunResult(version="C", scenario=scenario, run=run_no, variant=sampling_tag(), model=MODEL, input=text)
 
     history = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": text}]

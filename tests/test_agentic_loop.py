@@ -150,7 +150,7 @@ def test_full_booking_with_ticket_and_local_transport(monkeypatch):
     script(monkeypatch, [ROUTES, ASK5, SEARCH, S("search_transport", kind="intercity"), ASK7,
                          S("book_transport", transport_id="T01"), S("book_transport", transport_id="L01"),
                          BOOK_H1, BOOK_H2, REPORT, FINAL])
-    r = app.run("P1")
+    r = app.run("P1", text="Braga, Gedung Sate and Farmhouse Lembang, starting 09:00. Budget Rp500.000.")
     assert [(b["type"], b["status"]) for b in r.bookings] == \
         [("intercity", "confirmed"), ("local", "confirmed"), ("hotel", "failed"), ("hotel", "confirmed")]
     assert r.total_cost == 385_000 and r.within_budget and env.snapshot()["seats"]["T01"] == 19
@@ -203,3 +203,33 @@ def test_the_llms_own_max_price_is_ignored(monkeypatch):
     calls = script(monkeypatch, [ROUTES9, ASK5, S("search_accommodations", max_price=100_000), FINAL])
     app.run("S1")
     assert '"count": 3' in calls[-1][-2]["content"]         # all three hotels, not the ones under Rp100.000
+
+
+def test_request_facts_are_read_in_code():
+    from agentic_ai.request import latest_arrival, parse_request
+    p = parse_request("I live in jakrta and want a trip. The tour must finish before 15:30. Budget Rp1.000.000.")
+    assert p == {"origin": "Jakarta", "start": None, "deadline": "15:30"}
+    assert latest_arrival(p, 7.0) == "08:30"                      # 15:30 - 7 h
+    q = parse_request("Start the tour at 09:30. Budget Rp500.000.")
+    assert q["start"] == "09:30" and q["origin"] is None and latest_arrival(q, 7.0) == "09:30"
+
+
+def test_a_ticket_that_arrives_after_the_deadline_is_refused(monkeypatch):
+    """S9: T01 arrives 09:00 and the tour (7 h) would end 16:00; the guard names the latest arrival."""
+    calls = script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, BOOK_T02, FINAL])
+    r = app.run("S9")
+    assert [(b["id"], b["status"]) for b in r.bookings] == [("T02", "confirmed")]
+    assert "arrive_by 08:30" in calls[7][-2]["content"]
+
+
+def test_a_hotel_before_the_ticket_is_refused(monkeypatch):
+    """S7/S10: the user lives in Jakarta, so the ticket comes first."""
+    script(monkeypatch, [ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_H2, FINAL])
+    r = app.run("S10")
+    assert r.bookings == []
+
+
+def test_a_ticket_arriving_after_the_start_is_refused(monkeypatch):
+    """S11: start 09:30, so T04 (10:30) is refused."""
+    script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, S("book_transport", transport_id="T04"), FINAL])
+    assert app.run("S11").bookings == []

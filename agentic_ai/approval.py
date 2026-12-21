@@ -25,9 +25,12 @@ class Approval:
     def ask(self, args: dict, user) -> dict:
         """Handle ask_user(question, step, route_id). Refuses step 7 if the final plan is not ready."""
         step = args.get("step")
-        if step == 7 and not (self.approved_route and self.final_plan_ready):
-            return {"error": "step 7 needs an approved route (step 5) and a final plan "
-                             "(call search_accommodations / search_transport first)"}
+        if step == 7 and not self.approved_route:
+            return {"error": "step 7 is refused: the user has not approved a route yet. Call ask_user "
+                             "with step=5 and the route_id of your recommended route first"}
+        if step == 7 and not self.final_plan_ready:
+            return {"error": "step 7 is refused: there is no final plan yet. Call search_transport "
+                             "(kind local, with the route_id) and search_accommodations first"}
         answer = user.answer(args.get("question", ""), step)
         if step == 5 and is_affirmative(answer):
             self.approved_route = args.get("route_id")
