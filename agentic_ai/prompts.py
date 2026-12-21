@@ -24,9 +24,10 @@ EXAMPLE_REPLY = {
     "args": {"destinations": ["Gedung Sate", "Museum Geologi"], "departure_time": "09:00"},
 }
 
-# Added to step 4 only when get_weather is enabled (ENABLE_P1=true).
-WEATHER_STEP = (" Before you ask for approval, call get_weather for the area of an outdoor place; if it rains there, "
-                "replace the outdoor places of that area with indoor places from search_destinations and tell the user why."
+# An extra line after step 4, only when get_weather is enabled (ENABLE_P1=true).
+WEATHER_STEP = ("\n4b. Weather: after get_routes, call get_weather (date from the request, area of an outdoor stop such as "
+                "Lembang). If it rains, replace the outdoor places of that area with indoor places from search_destinations, "
+                "call get_routes again, and tell the user why in the step 5 question."
                 if "get_weather" in ACTIONS else "")
 
 SYSTEM_PROMPT = f"""\
