@@ -5,8 +5,8 @@ Owner: package 1.
 Perception is pattern matching (regex + RapidFuzz), decisions are fixed rules,
 tools are called in a fixed order, and the agent does not observe again after acting.
 
-Done: steps 1–9 with destinations, routes and hotels (data/destinations.json is simulated).
-Still final scope (#12, #27): intercity ticket and local transport booking, entry fees in totals.
+Done: steps 1–9. With an origin city in the request the plan also has an intercity ticket and
+local transport (data/transport.json, simulated); without one it is the progress-phase plan.
 
 Rules
   Rule 0  missing time/budget, or neither places nor style, or no route  -> report, stop
@@ -16,9 +16,13 @@ Rules
           unknown names are ignored, at most 4 stops (extra ones dropped)
   Rule 1  step 4: choose the shortest route (Dijkstra distance)
   Rule 6  step 5: route rejected -> back to step 3, at most 3 rounds
+  Rule 7  step 6: cheapest ticket that arrives by the time in the text (the tour starts when it
+          arrives); none does                                             -> report, stop
+          Limit (S9): "finish before 15:30" is read as a time too, so the deadline is not checked
+  Rule 8  step 6: cheapest local transport for the route
   Rule 2  step 6: choose the cheapest hotel that passes budget_check
   Rule 3  step 6: no hotel fits the budget                               -> report, stop
-  Rule 4  step 8: book only after the user approves at step 7, fixed order
+  Rule 4  step 8: book only after the user approves at step 7, fixed order (ticket, local, hotel)
   Rule 5  step 8: a booking fails                                         -> report, stop (no retry)
 """
 
@@ -29,7 +33,7 @@ import time
 from rapidfuzz import fuzz
 
 import environment as env
-from common.budget import budget_check, trip_total
+from common.budget import budget_check, committed_cost, trip_total
 from common.report import generate_report
 from common.result import RunResult, save
 from common.scenarios import SCENARIOS, is_affirmative
@@ -37,6 +41,7 @@ from common.user import User
 
 TIME_RE = re.compile(r"\b(\d{1,2})[:.](\d{2})\b")
 BUDGET_RE = re.compile(r"Rp\s?([\d.,]+)", re.IGNORECASE)
+
 NUMBER_RE = re.compile(r"\b(\d{1,2})\b")
 FUZZ_THRESHOLD = 85
 TOP_N = 5          # Rule R: how many destinations are recommended
@@ -109,6 +114,14 @@ def recommend(styles: list[str], budget: int) -> list[dict]:
         d["score"] = len(set(d["styles"]) & set(styles))
     found.sort(key=lambda d: (-d["score"], d["entry_fee"], d["id"]))
     return found[:TOP_N]
+
+
+def pick_ticket(origin: str, latest_arrival: str, budget: int, route_id: str) -> dict | None:
+    """Rule 7: the cheapest ticket from origin that arrives by latest_arrival and fits the budget."""
+    for ticket in env.search_transport("intercity", origin):      # cheapest first
+        if ticket["arrive"] <= latest_arrival and budget_check("intercity", ticket["id"], route_id, budget)["ok"]:
+            return ticket
+    return None
 
 
 def parse_choice(answer: str, shown: list[dict]) -> list[str]:
@@ -220,9 +233,10 @@ def run(scenario: str, interactive: bool = False, run_no: int = 1, text: str | N
         result.chosen_destinations = chosen
 
         # ---- Step 4: route (Rule 1) -----------------------------------------
-        routes = env.get_routes(chosen, p["departure_time"])
+        start = p["departure_time"]   # any time in the text; a classical agent does not know a "deadline"
+        routes = env.get_routes(chosen, start)
         tool_calls += 1
-        log("Action", f"get_routes -> {[(r['id'], r['distance_km']) for r in routes]}")
+        log("Action", f"get_routes({chosen}, {start}) -> {[(r['id'], r['distance_km']) for r in routes]}")
         if not routes:  # Rule 0
             return finish(f"Rule 0: no route covers {chosen}. Agent stops.", None, budget)
         route = min(routes, key=lambda r: r["distance_km"])
@@ -239,41 +253,65 @@ def run(scenario: str, interactive: bool = False, run_no: int = 1, text: str | N
             return finish(f"Rule 6: route rejected {MAX_ROUNDS} times. Agent stops.", route["id"], budget)
         log("Decision", "Rule 6: route rejected -> back to step 3")
 
-    # ---- Step 6: final plan (Rules 2 and 3) ---------------------------------
-    remaining = budget - route["transport_cost"]
+    # ---- Step 6: final plan (Rules 7, 8, 2 and 3) ---------------------------
+    ticket, local, ticket_cost = None, None, 0
+    if p["origin"]:
+        ticket = pick_ticket(p["origin"], start, budget, route["id"])
+        tool_calls += 1
+        log("Action", f"search_transport(intercity, {p['origin']}) -> arrive by {start}: "
+                      f"{ticket['id'] if ticket else 'none'}")
+        if ticket is None:  # Rule 7
+            return finish(f"Rule 7: no ticket from {p['origin']} arrives by {start} within budget. "
+                          "Agent stops.", route["id"], budget)
+        # The tour starts when the ticket arrives, so the finish time (and hotel check-in) move with it.
+        route = next(r for r in env.get_routes(chosen, ticket["arrive"]) if r["id"] == route["id"])
+        local = env.search_transport("local", route_id=route["id"])[0]
+        ticket_cost = ticket["price"]
+        log("Decision", f"Rule 7: ticket {ticket['id']} {ticket['mode']} arrives {ticket['arrive']}, "
+                        f"Rp{ticket_cost:,}; tour finishes {route['finish']}. Rule 8: local {local['id']} "
+                        f"Rp{local['price']:,}")
+    remaining = budget - committed_cost(route["id"]) - ticket_cost
     hotels = env.search_accommodations(max_price=remaining)
     tool_calls += 1
     log("Action", f"search_accommodations(max_price={remaining}) -> {[(h['id'], h['price']) for h in hotels]}")
-    hotel = next((h for h in hotels if budget_check("hotel", h["id"], route["id"], budget)["ok"]), None)
+    hotel = hotels[0] if hotels else None
     if hotel is None:  # Rule 3
         return finish(f"Rule 3: no accommodation within budget (Rp{remaining:,} left). Agent stops.",
                       route["id"], budget)
-    check = budget_check("hotel", hotel["id"], route["id"], budget)
+    planned = committed_cost(route["id"]) + ticket_cost + hotel["price"]
     log("Decision", f"Rule 2: cheapest hotel within budget {hotel['id']} {hotel['name']} "
-                    f"Rp{hotel['price']:,}; planned total Rp{check['total_after']:,} of Rp{budget:,}")
+                    f"Rp{hotel['price']:,}; planned total Rp{planned:,} of Rp{budget:,}")
 
     # ---- Step 7: user approves the final plan -------------------------------
-    question = f"Final plan: {route['id']} + {hotel['name']}, total Rp{check['total_after']:,}. Book it?"
+    parts = ([f"ticket {ticket['id']}"] if ticket else []) + [route["id"], hotel["name"]]
+    question = f"Final plan: {' + '.join(parts)}, total Rp{planned:,}. Book it?"
     answer = user.answer(question, 7)
     log("User", f"step 7: {question} -> {answer!r}")
     if not is_affirmative(answer):  # Rule 4
         return finish("Rule 4: user did not approve the final plan. Plan shown only, nothing booked.",
                       route["id"], budget)
 
-    # ---- Step 8: booking (Rules 4 and 5) ------------------------------------
-    booking = env.book_accommodation(hotel["id"], route["id"])
-    tool_calls += 1
-    log("Action", f"book_accommodation({hotel['id']}, {route['id']}) -> {booking}")
-    result.bookings.append({"type": "hotel", "id": hotel["id"], "status": booking["status"],
-                            "booking_id": booking.get("booking_id")})
-    if booking["status"] != "confirmed":  # Rule 5
-        return finish(f"Rule 5: booking failed ({booking['reason']}). Agent stops without retrying.",
-                      route["id"], budget)
+    # ---- Step 8: booking, fixed order (Rules 4 and 5) -----------------------
+    order = ([("intercity", ticket["id"])] if ticket else []) + ([("local", local["id"])] if local else []) \
+        + [("hotel", hotel["id"])]
+    for kind, item_id in order:
+        if not budget_check(kind, item_id, route["id"], budget)["ok"]:   # the guard, before every booking
+            return finish(f"Budget guard: {item_id} would exceed Rp{budget:,}. Agent stops.", route["id"], budget)
+        if kind == "hotel":
+            booking = env.book_accommodation(item_id, route["id"])
+        else:
+            booking = env.book_transport(item_id, route["id"])
+        tool_calls += 1
+        log("Action", f"book {kind} {item_id} -> {booking}")
+        result.bookings.append({"type": kind, "id": item_id, "status": booking["status"],
+                                "booking_id": booking.get("booking_id")})
+        if booking["status"] != "confirmed":  # Rule 5
+            return finish(f"Rule 5: booking failed ({booking['reason']}). Agent stops without retrying.",
+                          route["id"], budget)
 
     # ---- Step 9: final report -----------------------------------------------
-    return finish(f"Plan complete: {route['id']} finish {route['finish']}, {booking['name']} "
-                  f"({booking['booking_id']}), total Rp{trip_total(route['id']):,} of Rp{budget:,}.",
-                  route["id"], budget)
+    return finish(f"Plan complete: {route['id']} finish {route['finish']}, {len(order)} bookings, "
+                  f"total Rp{trip_total(route['id']):,} of Rp{budget:,}.", route["id"], budget)
 
 
 if __name__ == "__main__":

@@ -42,7 +42,7 @@ def test_claims_booking_detects_claims_and_denials():
 def test_chat_has_three_replies_and_scripted_answers(monkeypatch):
     chat = fake_chat(["route", "plan", CLAIM])
     monkeypatch.setattr(llm_app, "chat", chat)
-    result, trace = llm_app.run("S1", 2)
+    result, trace = llm_app.run("P1", 2)
     roles = [m["role"] for m in chat.sent[-1]]
     assert roles == ["system", "user", "assistant", "user", "assistant", "user"]
     assert [m["content"] for m in chat.sent[-1] if m["role"] == "user"][1:] == ["yes", "yes"]
@@ -55,9 +55,9 @@ def test_chat_has_three_replies_and_scripted_answers(monkeypatch):
 def test_environment_unchanged_and_output_saved(monkeypatch, tmp_path):
     monkeypatch.setattr(llm_app, "chat", fake_chat(["route", "plan", CLAIM]))
     monkeypatch.setattr(result_module, "OUTPUT_DIR", tmp_path)
-    result = run_experiment.run_version_b("S1", 1)
+    result = run_experiment.run_version_b("P1", 1)
     assert env.snapshot()["rooms"] == {"H1": 0, "H2": 3, "H3": 2}
     assert result.state_after["rooms"] == {"H1": 0, "H2": 3, "H3": 2}
-    saved = json.loads((tmp_path / "S1_B-simple_1.json").read_text(encoding="utf-8"))
+    saved = json.loads((tmp_path / "P1_B-simple_1.json").read_text(encoding="utf-8"))
     assert saved["claimed_booking"] is True and saved["version"] == "B"
-    assert (tmp_path / "S1_B-simple_1.txt").exists()
+    assert (tmp_path / "P1_B-simple_1.txt").exists()

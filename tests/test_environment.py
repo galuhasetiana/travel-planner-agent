@@ -10,7 +10,7 @@ TRIO = ["Braga", "Gedung Sate", "Farmhouse Lembang"]
 
 
 def test_document_numbers_are_kept():
-    env.reset("S5")
+    env.reset("P5")
     got = {r["id"]: (r["distance_km"], r["finish"], r["transport_cost"])
            for r in env.get_routes(TRIO, "08:00")}
     assert got == {"RT1": (30.0, "15:00", 60_000), "RT3": (40.0, "15:30", 80_000),

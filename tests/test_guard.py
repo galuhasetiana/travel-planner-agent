@@ -5,7 +5,7 @@ from common.budget import budget_check
 
 
 def setup_s1_route():
-    env.reset("S1")
+    env.reset("P1")
     env.get_routes(["Braga", "Gedung Sate", "Farmhouse Lembang"], "08:00")  # RT1: Rp60.000 + Rp40.000 entry fees
 
 
