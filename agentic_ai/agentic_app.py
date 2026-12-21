@@ -38,6 +38,12 @@ MAX_STEPS = 24         # the full flow (ticket, local transport, hotel, one fall
 MAX_NUDGES = 3        # how often the controller sends the LLM back to an unfinished booking
 KEEP_LAST_STEPS = 6   # steps kept in full when the history is trimmed
 BUDGET_RE = re.compile(r"Rp\s?([\d.,]+)", re.IGNORECASE)
+AFTER_REPEAT = {      # what the 7B model should do instead when it repeats a search
+    "search_destinations": "Use it: call ask_user with step=3 so the user can pick places.",
+    "get_routes": "Use it: call ask_user with step=5 and the route_id of the route you recommend.",
+    "search_transport": "Use it: go on with the next step of the plan (a different search, or ask_user step=7).",
+    "search_accommodations": "Use it: go on with the next step of the plan (ask_user step=7 when the plan is complete).",
+}
 SHOW_CHARS = 300      # how much of a tool result is printed in the trace
 
 
@@ -114,7 +120,7 @@ class Controller:
         call = (step.action, json.dumps(step.args, sort_keys=True, ensure_ascii=False))
         if call == self.last_call and step.action != "ask_user":
             return self.refuse(f"repeated call: you just called {step.action} with the same args and "
-                               "the result is above. Choose a different action.")
+                               f"the result is above. {AFTER_REPEAT.get(step.action, 'Choose a different action.')}")
         self.last_call = call
 
         if step.action == "ask_user":
