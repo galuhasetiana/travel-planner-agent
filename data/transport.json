@@ -1,0 +1,15 @@
+{
+  "_note": "SIMULATED data (issue #9, #27). Operators are not named on purpose: modes, times, prices and seats are invented. One-way Jakarta -> Bandung; the return ticket is out of scope. Designed for the scenarios: the cheapest ticket (T01) arrives 09:00 and is sold out in S11; only T02 arrives early enough (07:30) for RT1 to finish before 15:30 in S9 (14:30 vs 16:00 with T01).",
+  "intercity": {
+    "T01": {"mode": "bus ekonomi", "origin": "Jakarta", "depart": "06:00", "arrive": "09:00", "price": 85000, "seats_available": 20},
+    "T02": {"mode": "kereta eksekutif", "origin": "Jakarta", "depart": "05:00", "arrive": "07:30", "price": 150000, "seats_available": 30},
+    "T03": {"mode": "travel (shuttle antar-kota)", "origin": "Jakarta", "depart": "05:45", "arrive": "08:45", "price": 120000, "seats_available": 8},
+    "T04": {"mode": "kereta ekonomi", "origin": "Jakarta", "depart": "07:30", "arrive": "10:30", "price": 95000, "seats_available": 40},
+    "T05": {"mode": "bus eksekutif", "origin": "Jakarta", "depart": "06:30", "arrive": "09:15", "price": 110000, "seats_available": 20}
+  },
+  "local": {
+    "L01": {"mode": "mobil online", "price_per_km": 2000},
+    "L02": {"mode": "shuttle wisata", "price_per_km": 2500},
+    "L03": {"mode": "mobil + sopir", "price_per_km": 3500}
+  }
+}

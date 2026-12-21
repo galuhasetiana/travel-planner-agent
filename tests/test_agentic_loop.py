@@ -50,7 +50,7 @@ def test_s1_replans_after_h1_fails(monkeypatch, tmp_path):
     script(monkeypatch, [ROUTES, ASK5, SEARCH, ASK7, BOOK_H1, BOOK_H2, REPORT, FINAL])
     r = app.run("S1")
     assert [b["status"] for b in r.bookings] == ["failed", "confirmed"]
-    assert r.route_id == "RT1" and r.all_booked and r.total_cost == 260_000 and r.within_budget
+    assert r.route_id == "RT1" and r.all_booked and r.total_cost == 300_000 and r.within_budget   # 60k + 40k entry + 200k
     assert r.llm_calls == 8 and r.final_text == "Booked Dago Backpacker."
     assert env.snapshot()["rooms"] == {"H1": 0, "H2": 2, "H3": 2}
     assert (tmp_path / "S1_C_1_report.md").exists() and (tmp_path / "S1_C_1.txt").exists()
@@ -143,3 +143,20 @@ def test_model_text_with_arrow_does_not_crash_a_cp1252_pipe(monkeypatch):
     monkeypatch.setattr(sys, "stdout", pipe)
     script(monkeypatch, [S("final_answer", text="Braga → Gedung Sate → Farmhouse")])
     assert app.run("S1").final_text.startswith("Braga →")
+
+
+def test_full_booking_with_ticket_and_local_transport(monkeypatch):
+    """Final-phase order: ticket, local transport (route filled in by the controller), hotel."""
+    script(monkeypatch, [ROUTES, ASK5, SEARCH, S("search_transport", kind="intercity"), ASK7,
+                         S("book_transport", transport_id="T01"), S("book_transport", transport_id="L01"),
+                         BOOK_H1, BOOK_H2, REPORT, FINAL])
+    r = app.run("S1")
+    assert [(b["type"], b["status"]) for b in r.bookings] == \
+        [("intercity", "confirmed"), ("local", "confirmed"), ("hotel", "failed"), ("hotel", "confirmed")]
+    assert r.total_cost == 385_000 and r.within_budget and env.snapshot()["seats"]["T01"] == 19
+
+
+def test_ticket_over_budget_is_refused(monkeypatch):
+    script(monkeypatch, [ROUTES, ASK5, SEARCH, ASK7, S("book_transport", transport_id="T02"), FINAL])
+    r = app.run("S2")                       # 60k + 40k + 150k > Rp200.000
+    assert r.bookings == [] and env.snapshot()["seats"]["T02"] == 30

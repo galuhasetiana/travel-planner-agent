@@ -1,0 +1,6 @@
+{
+  "_note": "SIMULATED data (issue #27). Hotel names are fictional; prices and default rooms are invented. A scenario can override rooms in common/scenarios.py (initial_state.rooms). Real names and locations come from OSM later (#7).",
+  "H1": {"name": "Lembang Villa", "area": "Lembang", "price": 150000, "rooms_available": 0},
+  "H2": {"name": "Dago Backpacker", "area": "Dago", "price": 200000, "rooms_available": 3},
+  "H3": {"name": "Braga Heritage", "area": "Bandung Kota", "price": 480000, "rooms_available": 2}
+}

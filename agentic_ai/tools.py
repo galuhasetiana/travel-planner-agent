@@ -134,11 +134,28 @@ def _book_accommodation(accommodation_id, route_id) -> dict:
 
 
 def _search_transport(kind, origin=None, route_id=None) -> dict:
-    return _short_list(env.search_transport(kind, origin, route_id), ("id", "mode", "depart", "arrive", "price"))
+    kind = str(kind).strip().lower()
+    if kind not in ("intercity", "local"):
+        raise ToolArgError(f'kind must be "intercity" (ticket to Bandung) or "local" (during the tour), got {kind!r}')
+    if kind == "local" and (not route_id or env.get_route(str(route_id).strip()) is None):
+        raise ToolArgError("local transport is priced per km of a route: pass the route_id from get_routes")
+    found = env.search_transport(kind, origin, str(route_id).strip() if route_id else None)
+    if kind == "intercity":
+        out = _short_list(found, ("id", "mode", "depart", "arrive", "price"))
+        out["note"] = "cheapest first; the tour starts when the ticket arrives; seats are only known when booking"
+    else:
+        out = _short_list(found, ("id", "mode", "price_per_km", "price"))
+        out["note"] = "price = price_per_km × route distance"
+    if not found:
+        out["note"] = f"no ticket from {origin!r}; try origin null"
+    return out
 
 
-def _book_transport(transport_id) -> dict:
-    return env.book_transport(str(transport_id).strip())
+def _book_transport(transport_id, route_id=None) -> dict:
+    t_id = str(transport_id).strip().upper()
+    if t_id not in env.INTERCITY and t_id not in env.LOCAL:
+        raise ToolArgError(f"unknown transport_id {transport_id!r}; use an id from search_transport")
+    return env.book_transport(t_id, str(route_id).strip() if route_id else None)
 
 
 TOOLS = {
@@ -155,9 +172,9 @@ CONTROLLER_ACTIONS = ("ask_user", "final_answer")
 DESCRIPTIONS = {
     "search_destinations": "search_destinations(styles: list[str], max_fee: int | null) — places with a matching style tag",
     "get_routes": "get_routes(destinations: list[str], departure_time: \"HH:MM\") — every visiting order, shortest first",
-    "search_transport": "search_transport(kind: \"intercity\" | \"local\", origin: str | null, route_id: str | null) — tickets (final phase)",
+    "search_transport": "search_transport(kind: \"intercity\" | \"local\", origin: str | null, route_id: str | null) — tickets to Bandung, or local transport priced for a route (route_id required)",
     "search_accommodations": "search_accommodations(max_price: int | null) — hotels, cheapest first",
-    "book_transport": "book_transport(transport_id: str) — books a ticket (only after step 7 is approved)",
+    "book_transport": "book_transport(transport_id: str, route_id: str | null) — books a ticket (T..) or local transport (L.., for the route) (only after step 7 is approved)",
     "book_accommodation": "book_accommodation(accommodation_id: str, route_id: str) — books one room (only after step 7 is approved)",
     "generate_report": "generate_report(route_id: str) — writes the final checklist from the real bookings",
     "ask_user": "ask_user(question: str, step: 3 | 5 | 7, route_id: str | null) — route_id is required at step 5",
@@ -219,7 +236,13 @@ def item_from(action: str, args: dict | None) -> tuple[str, str] | None:
     if action == "book_accommodation":
         acc_id = str(args.get("accommodation_id", "")).strip().upper()
         return ("hotel", acc_id) if acc_id in env.ACCOMMODATIONS else None
-    return None  # book_transport: priced from data/transport.json in the final phase (#27)
+    if action == "book_transport":
+        t_id = str(args.get("transport_id", "")).strip().upper()
+        if t_id in env.INTERCITY:
+            return ("intercity", t_id)
+        if t_id in env.LOCAL:
+            return ("local", t_id)
+    return None
 
 
 def check_budget(action: str, args: dict | None, route_id: str | None, budget: int) -> dict:

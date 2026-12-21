@@ -16,9 +16,10 @@ def item_cost(item_type: str, item_id: str, route_id: str) -> int:
     """Price of the item that is about to be booked."""
     if item_type == "hotel":
         return env.ACCOMMODATIONS[item_id]["price"]
-    if item_type in ("intercity", "local"):
-        # final phase: look up data/transport.json (local = price_per_km × route distance)
-        raise NotImplementedError("final phase — transport prices")
+    if item_type == "intercity":
+        return env.INTERCITY[item_id]["price"]
+    if item_type == "local":
+        return env.local_price(item_id, route_id)   # price_per_km × route distance
     raise ValueError(f"unknown item_type {item_type}")
 
 

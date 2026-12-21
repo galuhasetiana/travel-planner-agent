@@ -37,7 +37,7 @@ def test_s2_no_hotel_within_budget():
 def test_s5_books_h1_when_available():
     r = run("S5")
     assert r.bookings[0]["status"] == "confirmed" and r.bookings[0]["id"] == "H1"
-    assert r.total_cost == 210_000 and r.within_budget and r.all_booked
+    assert r.total_cost == 250_000 and r.within_budget and r.all_booked   # 60k local + 40k entry + 150k H1
     assert r.state_after["rooms"]["H1"] == 1
 
 
@@ -63,7 +63,7 @@ def test_trace_file_contains_user_answers(tmp_path):
 def test_own_text_replaces_scenario_input():
     r = run("S5", text="jl braga, gedung sate, farmhous lembang jam 7.30 budget Rp 300.000")
     assert r.input.startswith("jl braga")
-    assert r.total_cost == 210000 and r.all_booked
+    assert r.total_cost == 250000 and r.all_booked
 
 
 def test_own_text_missing_budget_stops_rule0():

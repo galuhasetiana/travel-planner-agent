@@ -31,7 +31,7 @@ def generate_report(scenario: str, version: str, route_id: str | None, budget: i
     if not any(i["done"] for i in items):
         lines.append("- [ ] No booking was confirmed")
     lines += [f"- [{'x' if i['done'] else ' '}] {i['text']}" for i in items]
-    lines += ["", f"Total (planned local transport + confirmed bookings): Rp{total:,} of Rp{budget:,}",
+    lines += ["", f"Total (confirmed bookings + planned local transport + entry fees): Rp{total:,} of Rp{budget:,}",
               "", "_Prices and availability are simulated._"]
 
     OUTPUT_DIR.mkdir(exist_ok=True)

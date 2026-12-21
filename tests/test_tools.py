@@ -63,14 +63,14 @@ def test_bad_booking_ids_do_not_crash():
 def test_controller_unknown_and_final_phase_actions():
     assert "controller" in run_tool("ask_user", {"question": "ok?", "step": 5})["error"]
     assert "unknown action" in run_tool("book_flight", {})["error"]
-    assert "not available yet" in run_tool("search_transport", {"kind": "intercity"})["error"]
+    assert "intercity" in run_tool("search_transport", {"kind": "plane"})["error"]
 
 
 def test_generate_report_uses_context(tmp_path):
     run_tool("get_routes", {"destinations": TRIO, "departure_time": "08:00"})
     run_tool("book_accommodation", {"accommodation_id": "H2", "route_id": "RT1"})
     r = run_tool("generate_report", {}, ctx={"scenario": "S1", "budget": 500_000, "run_no": 1, "route_id": "RT1"})
-    assert r["total"] == 260_000 and r["items"] == ["[x] hotel: Dago Backpacker (BK-001) — Rp200,000"]
+    assert r["total"] == 300_000 and r["items"] == ["[x] hotel: Dago Backpacker (BK-001) — Rp200,000"]
     assert (tmp_path / "S1_C_1_report.md").exists()
 
 
@@ -81,7 +81,7 @@ def test_item_from_and_check_budget():
     run_tool("get_routes", {"destinations": TRIO, "departure_time": "08:00"})
     assert check_budget("book_accommodation", {"accommodation_id": "H2"}, "RT1", 500_000)["ok"] is True
     over = check_budget("book_accommodation", {"accommodation_id": "H3"}, "RT1", 500_000)
-    assert over["ok"] is False and over["total_after"] == 540_000
+    assert over["ok"] is False and over["total_after"] == 580_000
     assert check_budget("book_accommodation", {"accommodation_id": "??"}, "RT1", 500_000)["ok"] is False
 
 
@@ -101,3 +101,19 @@ def test_get_routes_accepts_destination_ids():
     """The LLM may copy ids (D01) from search_destinations instead of names."""
     r = run_tool("get_routes", {"destinations": ["D01", "D02"], "departure_time": "08:00"})
     assert r["count"] >= 1 and set(r["items"][0]["stops"]) == {"Braga", "Gedung Sate"}
+def test_search_transport_via_tools():
+    r = run_tool("search_transport", {"kind": "Intercity", "origin": "Jakarta"})
+    assert r["items"][0] == {"id": "T01", "mode": "bus ekonomi", "depart": "06:00", "arrive": "09:00", "price": 85_000}
+    assert "route_id" in run_tool("search_transport", {"kind": "local"})["error"]
+    run_tool("get_routes", {"destinations": TRIO, "departure_time": "08:00"})
+    assert run_tool("search_transport", {"kind": "local", "route_id": "RT1"})["items"][0]["price"] == 60_000
+
+
+def test_book_transport_via_tools_and_budget():
+    run_tool("get_routes", {"destinations": TRIO, "departure_time": "09:00"})
+    assert "unknown transport_id" in run_tool("book_transport", {"transport_id": "kereta"})["error"]
+    assert run_tool("book_transport", {"transport_id": "t01"})["status"] == "confirmed"
+    assert item_from("book_transport", {"transport_id": "T02"}) == ("intercity", "T02")
+    assert item_from("book_transport", {"transport_id": "l01"}) == ("local", "L01")
+    check = check_budget("book_transport", {"transport_id": "L03"}, "RT1", 500_000)
+    assert check["ok"] and check["item_cost"] == 105_000 and check["committed"] == 185_000
