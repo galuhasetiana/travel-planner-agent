@@ -66,3 +66,18 @@ def test_s7_typos_are_understood():
     r = run("S7")
     assert r.chosen_destinations == ["Braga", "Gedung Sate", "Farmhouse Lembang"]
     assert ("intercity", "T01", "confirmed") in kinds(r)   # "jakrta" was read as Jakarta
+
+
+def test_report_also_writes_calendar_and_email(tmp_path):
+    r = run("S5")
+    ics = (tmp_path / "S5_A_1.ics").read_text(encoding="utf-8")
+    assert ics.count("BEGIN:VEVENT") == 3                       # ticket, tour, hotel
+    assert "DTSTART:20270110T090000" in ics and "Hotel check-in" in ics
+    mail = (tmp_path / "S5_A_1_email.txt").read_text(encoding="utf-8")
+    assert mail.startswith("To: traveler@example.com") and "[x] hotel" in mail
+    assert r.report_file.endswith("S5_A_1_report.md")
+
+
+def test_calendar_has_only_what_was_booked(tmp_path):
+    run("S11")                                                  # the ticket fails: nothing to put in the calendar
+    assert "BEGIN:VEVENT" not in (tmp_path / "S11_A_1.ics").read_text(encoding="utf-8")

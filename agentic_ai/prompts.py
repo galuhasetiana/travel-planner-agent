@@ -17,12 +17,6 @@ import json
 from agentic_ai.schema import ACTIONS
 from agentic_ai.tools import describe_tools
 
-# Actions that exist in tools.py but are not implemented yet (final phase, #27).
-# They are left out of the prompt so the LLM does not waste steps on them.
-# Delete a name here when environment.py implements it.
-NOT_YET_AVAILABLE = ("search_transport", "book_transport")
-PROMPT_ACTIONS = tuple(a for a in ACTIONS if a not in NOT_YET_AVAILABLE)
-
 # Part 6. Uses places other than the S1 ones so it cannot be mistaken for the answer.
 EXAMPLE_REPLY = {
     "thought": "The user named two places and a start time, so I ask for the routes.",
@@ -40,15 +34,15 @@ STEPS (follow this order)
 1. Read the user's preferences: origin city, date, budget, style.
 2. Recommend destinations with search_destinations (styles are Indonesian tags: alam, budaya, kuliner, keluarga, belanja). Skip this if the user already named the places.
 3. The user picks destinations. If they did not name any, call ask_user with step=3.
-4. Call get_routes for the chosen places and recommend the best route (shortest, and open when you arrive).
+4. If the user lives outside Bandung, first call search_transport with kind "intercity" and their city (arrive_by = their start time if they gave one). The tour starts when the ticket arrives, so use the arrival time of the cheapest ticket as departure_time. Then call get_routes for the chosen places and recommend the best route (shortest). If the user gave a finish deadline, the route's "finish" must not be later than it: if it is, take a more expensive ticket that arrives earlier and call get_routes again. If a place the user named is not in the database, say so; do not replace it silently.
 5. Call ask_user with step=5 and route_id set to the route you recommend. If the user says no, read the reason and go back to step 3 or 4 with a new plan.
-6. Build the final plan: call search_accommodations (and search_transport if it is in the action list), then add up the cost and compare it with the budget.
+6. Build the final plan: call search_transport with kind "local" and the route_id, and search_accommodations. The plan is the ticket, the local transport and the cheapest hotel. If the budget clearly cannot cover them, do not ask for approval: say so with final_answer and suggest a cheaper plan.
 7. Call ask_user with step=7 to ask whether to book this plan.
-8. Only after the user says yes at step 7: call book_accommodation (and book_transport if it is in the action list). If a booking fails, book the next cheapest hotel from the search results. Only when every option has failed or been refused, stop and say so.
+8. Only after the user says yes at step 7, book in this order: book_transport for the ticket, book_transport for the local transport (with the route_id), then book_accommodation. If a ticket is sold out, book another ticket that still arrives in time. If a hotel is full, book the next cheapest hotel. When every option has failed or been refused, stop and say so.
 9. Call generate_report, then final_answer with a short summary.
 
 ACTIONS (choose exactly one per reply)
-{describe_tools(PROMPT_ACTIONS)}
+{describe_tools(ACTIONS)}
 
 RULES
 - Never invent data. Every place, route, price and hotel must come from a tool result. Read the result before you decide.
@@ -58,7 +52,6 @@ RULES
 - You must call ask_user at step 5 and step 7. Your own opinion is not the user's approval, and approval at step 5 is not approval at step 7.
 - The controller decides what counts as approval. Never say a booking is confirmed unless a tool result says "confirmed".
 - If a tool answers "refused" or "error", read the reason and change your plan. Do not repeat the same call.
-- If a tool says "not available yet", skip that part for the rest of the run and never call it again.
 - CURRENT STATE comes from the controller and is always correct. Once it lists a confirmed booking, go to step 9; do not ask the user again.
 - Keep "thought" to one or two sentences.
 

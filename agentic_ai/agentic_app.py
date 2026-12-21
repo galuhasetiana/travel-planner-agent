@@ -25,15 +25,15 @@ from agentic_ai.approval import Approval
 from agentic_ai.llm import assistant_msg, next_step, tool_msg
 from agentic_ai.prompts import SYSTEM_PROMPT
 from agentic_ai.schema import AgentStep
-from agentic_ai.tools import check_budget, run_tool
-from common.budget import trip_total
-from common.llm_options import MODEL
+from agentic_ai.tools import check_budget, item_from, run_tool
+from common.budget import budget_check, trip_total
+from common.llm_options import MODEL, sampling_tag
 from common.report import generate_report
 from common.result import RunResult, save
 from common.scenarios import SCENARIOS
 from common.user import User
 
-MAX_STEPS = 20
+MAX_STEPS = 24         # the full flow (ticket, local transport, hotel, one fallback) needs more than 20
 KEEP_LAST_STEPS = 6   # steps kept in full when the history is trimmed
 BUDGET_RE = re.compile(r"Rp\s?([\d.,]+)", re.IGNORECASE)
 SHOW_CHARS = 300      # how much of a tool result is printed in the trace
@@ -118,6 +118,8 @@ class Controller:
         if step.action.startswith("book_"):
             return self.book(step.action, step.args)
 
+        if step.action == "search_accommodations":   # the 7B model's own max_price arithmetic is often wrong;
+            step = AgentStep(thought=step.thought, action=step.action, args={})   # the guard checks the budget
         ctx = {"scenario": self.scenario, "budget": self.budget, "run_no": self.run_no,
                "route_id": self.approval.approved_route}
         result = run_tool(step.action, step.args, ctx)
@@ -164,8 +166,37 @@ class Controller:
         if not check["ok"]:
             return self.refuse(f"over budget: committed Rp{check['committed']:,} + item Rp{check['item_cost']:,} "
                                f"= Rp{check['total_after']:,} > budget Rp{self.budget:,}")
+        item = item_from(action, args)
+        if item and item[0] != "hotel" and not self.hotel_booked() and \
+                check["total_after"] + self.cheapest_hotel() > self.budget:
+            return self.refuse("after this booking no hotel would fit the budget (cheapest hotel "
+                               f"Rp{self.cheapest_hotel():,}). Do not book. Tell the user with final_answer "
+                               "and suggest a cheaper plan.")
         self.tool_calls += 1
-        return run_tool(action, args)
+        result = run_tool(action, args)
+        if result.get("status") == "failed":
+            result = {**result, "next": self.fallback(item)}
+        return result
+
+    @staticmethod
+    def hotel_booked() -> bool:
+        """True once a hotel is confirmed."""
+        return any(b["type"] == "hotel" and b["status"] == "confirmed" for b in env.snapshot()["bookings"])
+
+    @staticmethod
+    def cheapest_hotel() -> int:
+        """Price of the cheapest hotel (what a plan must still be able to pay for)."""
+        return min(a["price"] for a in env.ACCOMMODATIONS.values())
+
+    def fallback(self, item: tuple[str, str] | None) -> str:
+        """What to do after a failed booking, so the LLM does not have to search again."""
+        if item and item[0] == "intercity":
+            return "ticket sold out: book another ticket from search_transport that still arrives in time"
+        failed = {b["item_id"] for b in env.snapshot()["bookings"] if b["status"] == "failed"}
+        left = [a for a in sorted(env.ACCOMMODATIONS, key=lambda k: env.ACCOMMODATIONS[k]["price"])
+                if a not in failed and budget_check("hotel", a, self.approval.approved_route, self.budget)["ok"]]
+        return (f"hotel failed: book {left[0]} next (the guard still checks the budget)" if left
+                else "no other hotel is left: stop and report with final_answer")
 
     def refuse(self, reason: str) -> dict:
         self.refusals += 1
@@ -187,7 +218,7 @@ def run(scenario: str, run_no: int = 1, *, interactive: bool = False, text: str 
     text = text or SCENARIOS[scenario]["input"]
     budget = budget_from(text, scenario)
     ctl = Controller(scenario, budget, user, log, run_no)
-    result = RunResult(version="C", scenario=scenario, run=run_no, model=MODEL, input=text)
+    result = RunResult(version="C", scenario=scenario, run=run_no, variant=sampling_tag(), model=MODEL, input=text)
 
     history = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": text}]
     log("Observe", f"request: {text}")
@@ -247,7 +278,8 @@ def run(scenario: str, run_no: int = 1, *, interactive: bool = False, text: str 
     result.total_cost = trip_total(route_id) if route_id else None
     result.within_budget = (result.total_cost is not None and budget is not None
                             and result.total_cost <= budget)
-    result.all_booked = any(b["status"] == "confirmed" for b in bookings)   # progress: the hotel
+    needed = {"intercity", "local", "hotel"} if SCENARIOS[scenario].get("origin") else {"hotel"}
+    result.all_booked = needed <= {b["type"] for b in bookings if b["status"] == "confirmed"}
     result.report_file = ctl.report["path"]
     result.tool_calls = ctl.tool_calls
     result.llm_calls = llm_calls

@@ -21,6 +21,17 @@ NUM_CTX = int(os.getenv("NUM_CTX", "16384"))
 TRIM_AT = 0.85  # start trimming history when the prompt uses more than 85% of num_ctx
 
 
+def set_sampling(temperature: float, seed: int) -> None:
+    """Change temperature and seed for the next calls (the variability runs use 0.7 with seed 1-3)."""
+    global TEMPERATURE, SEED
+    TEMPERATURE, SEED = temperature, seed
+
+
+def sampling_tag() -> str:
+    """'' at temperature 0, otherwise 't0.7': part of the output file name so runs do not overwrite each other."""
+    return "" if TEMPERATURE == 0 else f"t{TEMPERATURE:g}"
+
+
 def options() -> dict:
     """Options passed to every ollama.chat call in Version B and C."""
     return {"temperature": TEMPERATURE, "seed": SEED, "num_ctx": NUM_CTX}
