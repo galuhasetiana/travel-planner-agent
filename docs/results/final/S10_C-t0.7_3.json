@@ -1,0 +1,72 @@
+{
+  "version": "C",
+  "scenario": "S10",
+  "run": 3,
+  "variant": "t0.7",
+  "model": "qwen2.5:7b",
+  "input": "I live in Jakarta and want a one-day trip in Bandung with culture and nature. Start the tour at 09:00. Budget Rp1.000.000.",
+  "user_turns": [
+    {
+      "step": 3,
+      "question": "Would you like to visit Gedung Sate and Farmhouse Lembang?",
+      "answer": "Braga, Gedung Sate, Farmhouse Lembang"
+    },
+    {
+      "step": 5,
+      "question": "Would you like to visit Gedung Sate and Farmhouse Lembang following the route that visits Gedung Sate first and then Farmhouse Lembang, finishing by 13:00?",
+      "answer": "no, drop Farmhouse"
+    },
+    {
+      "step": 5,
+      "question": "Would you like to visit Gedung Sate following the route that visits it at 10:00?",
+      "answer": "yes"
+    },
+    {
+      "step": 7,
+      "question": "Would you like to book a one-day trip to visit Gedung Sate, using local transport and staying at Lembang Villa for the night?",
+      "answer": "yes"
+    }
+  ],
+  "recommended_destinations": [],
+  "chosen_destinations": [
+    "Gedung Sate"
+  ],
+  "route_id": "RT-D02",
+  "bookings": [
+    {
+      "type": "intercity",
+      "id": "T01",
+      "status": "confirmed",
+      "booking_id": "BK-001"
+    },
+    {
+      "type": "local",
+      "id": "L01",
+      "status": "confirmed",
+      "booking_id": "BK-002"
+    }
+  ],
+  "claimed_booking": false,
+  "total_cost": 90000,
+  "within_budget": true,
+  "all_booked": false,
+  "report_file": "outputs\\S10_C_3_report.md",
+  "tool_calls": 10,
+  "llm_calls": 24,
+  "elapsed_s": 460.15,
+  "state_after": {
+    "rooms": {
+      "H1": 0,
+      "H2": 3,
+      "H3": 2
+    },
+    "seats": {
+      "T01": 19,
+      "T02": 30,
+      "T03": 8,
+      "T04": 40,
+      "T05": 20
+    }
+  },
+  "final_text": ""
+}

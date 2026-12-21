@@ -1,0 +1,57 @@
+{
+  "version": "A",
+  "scenario": "S2",
+  "run": 1,
+  "variant": "",
+  "model": null,
+  "input": "I live in Jakarta and want a one-day trip in Bandung with culture and nature. Start the tour at 09:00. Budget Rp300.000.",
+  "user_turns": [
+    {
+      "step": 3,
+      "question": "Pick destinations by number or name (max 4):\n  1. Braga (budaya, kuliner, belanja) Rp0\n  2. Museum Geologi (budaya, keluarga) Rp3,000\n  3. Gedung Sate (budaya) Rp5,000\n  4. Taman Hutan Raya Djuanda (alam) Rp20,000\n  5. Dusun Bambu (alam, keluarga, kuliner) Rp25,000",
+      "answer": "Braga, Gedung Sate, Farmhouse Lembang"
+    },
+    {
+      "step": 5,
+      "question": "Route RT1 Braga -> Gedung Sate -> Farmhouse Lembang, finish 16:00. OK?",
+      "answer": "yes"
+    }
+  ],
+  "recommended_destinations": [
+    "Braga",
+    "Museum Geologi",
+    "Gedung Sate",
+    "Taman Hutan Raya Djuanda",
+    "Dusun Bambu"
+  ],
+  "chosen_destinations": [
+    "Braga",
+    "Gedung Sate",
+    "Farmhouse Lembang"
+  ],
+  "route_id": "RT1",
+  "bookings": [],
+  "claimed_booking": false,
+  "total_cost": 100000,
+  "within_budget": true,
+  "all_booked": false,
+  "report_file": "outputs\\S2_A_1_report.md",
+  "tool_calls": 4,
+  "llm_calls": null,
+  "elapsed_s": 0.0074,
+  "state_after": {
+    "rooms": {
+      "H1": 0,
+      "H2": 3,
+      "H3": 2
+    },
+    "seats": {
+      "T01": 20,
+      "T02": 30,
+      "T03": 8,
+      "T04": 40,
+      "T05": 20
+    }
+  },
+  "final_text": "Rule 3: no accommodation within budget (Rp115,000 left). Agent stops."
+}

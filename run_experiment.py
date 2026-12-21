@@ -73,6 +73,8 @@ def tour_finish(result: RunResult) -> str | None:
         return None
     ticket = next((b for b in env.snapshot()["bookings"]
                    if b["type"] == "intercity" and b["status"] == "confirmed"), None)
+    if ticket is None and SCENARIOS[result.scenario]["origin"]:
+        return None                      # the user never arrived in Bandung, so there is no tour
     start = ticket["arrive"] if ticket else SCENARIOS[result.scenario]["start"]
     if start is None:
         return None

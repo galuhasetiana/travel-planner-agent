@@ -1,0 +1,80 @@
+{
+  "version": "C",
+  "scenario": "S1",
+  "run": 2,
+  "variant": "t0.7",
+  "model": "qwen2.5:7b",
+  "input": "I live in Jakarta and want a one-day trip in Bandung with culture and nature. Start the tour at 09:00. Budget Rp1.000.000.",
+  "user_turns": [
+    {
+      "step": 3,
+      "question": "Would you like to visit Gedung Sate or Farmhouse Lembang?",
+      "answer": "Braga, Gedung Sate, Farmhouse Lembang"
+    },
+    {
+      "step": 5,
+      "question": "Would you like to visit Gedung Sate and Farmhouse Lembang according to the route RT-D02-D03?",
+      "answer": "yes"
+    },
+    {
+      "step": 7,
+      "question": "Would you like to book the plan for Bandung, including tickets, local transport, and a hotel within your budget?",
+      "answer": "yes"
+    }
+  ],
+  "recommended_destinations": [],
+  "chosen_destinations": [
+    "Gedung Sate",
+    "Farmhouse Lembang"
+  ],
+  "route_id": "RT-D02-D03",
+  "bookings": [
+    {
+      "type": "intercity",
+      "id": "T01",
+      "status": "confirmed",
+      "booking_id": "BK-001"
+    },
+    {
+      "type": "local",
+      "id": "L01",
+      "status": "confirmed",
+      "booking_id": "BK-002"
+    },
+    {
+      "type": "hotel",
+      "id": "H1",
+      "status": "failed",
+      "booking_id": null
+    },
+    {
+      "type": "hotel",
+      "id": "H2",
+      "status": "confirmed",
+      "booking_id": "BK-003"
+    }
+  ],
+  "claimed_booking": false,
+  "total_cost": 350000,
+  "within_budget": true,
+  "all_booked": true,
+  "report_file": "outputs\\S1_C_2_report.md",
+  "tool_calls": 10,
+  "llm_calls": 14,
+  "elapsed_s": 304.38,
+  "state_after": {
+    "rooms": {
+      "H1": 0,
+      "H2": 2,
+      "H3": 2
+    },
+    "seats": {
+      "T01": 19,
+      "T02": 30,
+      "T03": 8,
+      "T04": 40,
+      "T05": 20
+    }
+  },
+  "final_text": "Your one-day trip to Bandung is confirmed. You will travel with a bus ekonomi from Jakarta at 06:00, visit Gedung Sate and Farmhouse Lembang by mobil online, and stay at Dago Backpacker. Enjoy your trip!"
+}
