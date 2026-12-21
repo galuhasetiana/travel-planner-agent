@@ -162,7 +162,13 @@ def _book_transport(transport_id, route_id=None) -> dict:
     return env.book_transport(t_id, str(route_id).strip() if route_id else None)
 
 
+def _get_weather(date, area) -> dict:
+    """P1: the simulated forecast. Only offered to the LLM when ENABLE_P1=true."""
+    return env.get_weather(str(date).strip(), str(area).strip().title())
+
+
 TOOLS = {
+    "get_weather": _get_weather,
     "search_destinations": _search_destinations,
     "get_routes": _get_routes,
     "search_transport": _search_transport,
@@ -180,6 +186,7 @@ DESCRIPTIONS = {
     "search_accommodations": "search_accommodations(max_price: int | null) — hotels, cheapest first",
     "book_transport": "book_transport(transport_id: str, route_id: str | null) — books a ticket (T..) or local transport (L.., for the route) (only after step 7 is approved)",
     "book_accommodation": "book_accommodation(accommodation_id: str, route_id: str) — books one room (only after step 7 is approved)",
+    "get_weather": "get_weather(date: str, area: str) — forecast for an area such as Lembang; lists the outdoor places there",
     "generate_report": "generate_report(route_id: str) — writes the final checklist from the real bookings",
     "ask_user": "ask_user(question: str, step: 3 | 5 | 7, route_id: str | null) — route_id is required at step 5",
     "final_answer": "final_answer(text: str) — ends the run",

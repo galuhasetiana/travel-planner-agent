@@ -13,12 +13,17 @@ Examples
   python run_experiment.py --main --versions B,C --skip-done
   python run_experiment.py --variability
   python run_experiment.py --scenario S1 --versions A,B,C
+  python run_experiment.py --main --scenarios S12 --versions A,B,C --p1   # S12 gives Version C get_weather
 """
 
 import argparse
 import csv
-import json
+import os
+import sys
 from datetime import datetime, timedelta
+
+if "--p1" in sys.argv:                 # must be set before agentic_ai.schema is imported
+    os.environ["ENABLE_P1"] = "true"
 
 import environment as env
 from agent import agent as version_a
@@ -29,7 +34,7 @@ from common.scenarios import SCENARIOS
 from llm import llm_app
 from llm.prompts import PROMPT_NAMES
 
-MAIN_SCENARIOS = [f"S{n}" for n in range(1, 13) if n != 3 and n != 4]   # S3 is a unit test, S4 optional
+MAIN_SCENARIOS = [f"S{n}" for n in range(1, 13) if n not in (3, 4, 12)]   # S3 is a unit test, S4 optional, S12 needs --p1
 VARIABILITY_SCENARIOS = ["S1", "S10", "S11"]
 SEEDS = (1, 2, 3)
 MAIN_B_PROMPT = 2        # the structured prompt is the stronger Version B; the simple one runs on S1 only
@@ -138,10 +143,10 @@ def plan(args) -> list[tuple[str, str, int, int, float, int]]:
     versions = args.versions.split(",")
     runs = []
     if args.main:
-        for sc in MAIN_SCENARIOS:
+        for sc in (args.scenarios.split(",") if args.scenarios else MAIN_SCENARIOS):
             for v in versions:
                 runs.append((v, sc, 1, MAIN_B_PROMPT, 0.0, 1))
-        if "B" in versions:      # the simple prompt on S1 only (issue #2)
+        if "B" in versions and not args.scenarios:   # the simple prompt on S1 only (issue #2)
             runs.append(("B", "S1", 1, 1, 0.0, 1))
     if args.variability:
         for sc in VARIABILITY_SCENARIOS:
@@ -159,6 +164,8 @@ if __name__ == "__main__":
     ap.add_argument("--main", action="store_true", help="S1-S12 x versions, temperature 0")
     ap.add_argument("--variability", action="store_true", help="S1, S10, S11 x B, C, temperature 0.7, seeds 1-3")
     ap.add_argument("--scenario", help="one scenario, e.g. S1")
+    ap.add_argument("--scenarios", help="with --main: only these scenarios, e.g. S1,S2")
+    ap.add_argument("--p1", action="store_true", help="enable the P1 actions of Version C (get_weather)")
     ap.add_argument("--versions", default="A,B,C", help="comma list of A, B, C")
     ap.add_argument("--prompt", type=int, choices=[1, 2], default=MAIN_B_PROMPT, help="Version B prompt")
     ap.add_argument("--temperature", type=float, default=0.0)

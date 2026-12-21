@@ -91,7 +91,7 @@ SCENARIOS = {
     "S11": final(CULTURE_NATURE + "Start the tour at 09:30. Budget Rp1.000.000.", 1_000_000,
                  start="09:30", seats={"T01": 0}),
     # S12 (P1) rain in Lembang: Farmhouse Lembang is outdoor.
-    "S12": final(CULTURE_NATURE + "Start the tour at 09:00. Budget Rp1.000.000.", 1_000_000,
+    "S12": final(CULTURE_NATURE + "Start the tour at 09:00 on 10 January 2027. Budget Rp1.000.000.", 1_000_000,
                  weather={"Lembang": "rain"}),
 }
 

@@ -117,3 +117,11 @@ def test_book_transport_via_tools_and_budget():
     assert item_from("book_transport", {"transport_id": "l01"}) == ("local", "L01")
     check = check_budget("book_transport", {"transport_id": "L03"}, "RT1", 500_000)
     assert check["ok"] and check["item_cost"] == 105_000 and check["committed"] == 185_000
+
+
+def test_get_weather_tool_reads_the_scenario():
+    env.reset("S12")
+    r = run_tool("get_weather", {"date": "2027-01-10", "area": "lembang"})
+    assert r["rain"] and "Farmhouse Lembang" in r["outdoor_places"]
+    env.reset("S5")
+    assert not run_tool("get_weather", {"date": "2027-01-10", "area": "Lembang"})["rain"]
