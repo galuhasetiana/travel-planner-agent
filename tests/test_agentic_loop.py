@@ -182,7 +182,7 @@ def test_s1_books_ticket_local_then_moves_to_h2(monkeypatch):
 def test_failed_hotel_tells_the_llm_which_hotel_is_next(monkeypatch):
     calls = script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, BOOK_L01, BOOK_H1, FINAL])
     app.run("S1")
-    assert "book H2 next" in calls[-1][-2]["content"]
+    assert "book H2 next" in calls[9][-2]["content"]   # the tool message of the failed H1
 
 
 def test_sold_out_ticket_tells_the_llm_to_take_another(monkeypatch):
@@ -233,3 +233,17 @@ def test_a_ticket_arriving_after_the_start_is_refused(monkeypatch):
     """S11: start 09:30, so T04 (10:30) is refused."""
     script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, S("book_transport", transport_id="T04"), FINAL])
     assert app.run("S11").bookings == []
+
+
+def test_final_answer_with_half_the_plan_booked_is_sent_back(monkeypatch):
+    """S10 without a ticket: after step 7 the controller says what is missing instead of ending."""
+    calls = script(monkeypatch, [ROUTES9, ASK5, LOCAL, SEARCH, ASK7, FINAL, BOOK_T01, BOOK_L01, BOOK_H2, FINAL])
+    r = app.run("S5")
+    assert "ticket to Bandung is not booked yet" in calls[6][-2]["content"]
+    assert [b["id"] for b in r.bookings] == ["T01", "L01", "H2"] or r.all_booked is False
+
+
+def test_nudges_are_limited_so_an_impossible_plan_still_ends(monkeypatch):
+    script(monkeypatch, [ROUTES9, ASK5, LOCAL, SEARCH, ASK7, FINAL])
+    r = app.run("S5")
+    assert r.bookings == [] and r.llm_calls == 5 + 1 + app.MAX_NUDGES

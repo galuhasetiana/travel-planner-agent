@@ -35,6 +35,7 @@ from common.scenarios import SCENARIOS
 from common.user import User
 
 MAX_STEPS = 24         # the full flow (ticket, local transport, hotel, one fallback) needs more than 20
+MAX_NUDGES = 3        # how often the controller sends the LLM back to an unfinished booking
 KEEP_LAST_STEPS = 6   # steps kept in full when the history is trimmed
 BUDGET_RE = re.compile(r"Rp\s?([\d.,]+)", re.IGNORECASE)
 SHOW_CHARS = 300      # how much of a tool result is printed in the trace
@@ -107,6 +108,7 @@ class Controller:
         self.report: dict | None = None
         self.tool_calls = 0
         self.refusals = 0
+        self.nudges = 0
 
     def act(self, step: AgentStep) -> dict:
         call = (step.action, json.dumps(step.args, sort_keys=True, ensure_ascii=False))
@@ -119,6 +121,8 @@ class Controller:
             return self.ask_user(step.args)
         if step.action.startswith("book_"):
             return self.book(step.action, step.args)
+        if step.action == "generate_report" and (hint := self.unfinished()):
+            return self.refuse(hint)
 
         if step.action == "search_accommodations":   # the 7B model's own max_price arithmetic is often wrong;
             step = AgentStep(thought=step.thought, action=step.action, args={})   # the guard checks the budget
@@ -183,13 +187,37 @@ class Controller:
             result = {**result, "next": self.fallback(item)}
         return result
 
+    def unfinished(self) -> str | None:
+        """After step 7 was approved: what still has to be booked, or None (done, or out of nudges).
+
+        The 7B model likes to write the report with half of the plan booked. The controller sends
+        it back at most MAX_NUDGES times, so a plan that really cannot be finished still ends.
+        """
+        if not self.approval.final_approved or self.nudges >= MAX_NUDGES:
+            return None
+        confirmed = {b["type"] for b in env.snapshot()["bookings"] if b["status"] == "confirmed"}
+        if self.request["origin"] and "intercity" not in confirmed:
+            route = env.get_route(self.approval.approved_route)
+            limit = latest_arrival(self.request, route["duration_h"] if route else None)
+            hint = "the ticket to Bandung is not booked yet: " + (
+                f"search_transport (kind intercity, arrive_by {limit}) and book_transport" if limit
+                else "search_transport (kind intercity) and book_transport")
+        elif self.request["origin"] and "local" not in confirmed:
+            hint = "the local transport is not booked yet: book_transport (L01) with the route_id"
+        elif "hotel" not in confirmed:
+            hint = "no hotel is booked yet: book_accommodation (the cheapest first)"
+        else:
+            return None
+        self.nudges += 1
+        return f"not finished: {hint}. Book it, or stop with final_answer only if nothing can be booked"
+
     def plan_problem(self, item: tuple[str, str] | None, route_id: str) -> str | None:
         """Facts of the request the plan must respect: a ticket for someone from another city, and
         a ticket that arrives early enough for the start time and the finish deadline."""
         if not item:
             return None
         confirmed = [b for b in env.snapshot()["bookings"] if b["status"] == "confirmed"]
-        if item[0] == "hotel" and self.request["origin"] and not any(b["type"] == "intercity" for b in confirmed):
+        if item[0] in ("hotel", "local") and self.request["origin"] and not any(b["type"] == "intercity" for b in confirmed):
             return (f"the user lives in {self.request['origin']}: book the ticket to Bandung first "
                     "(search_transport kind intercity, then book_transport), then the local transport")
         if item[0] == "intercity":
@@ -276,6 +304,9 @@ def run(scenario: str, run_no: int = 1, *, interactive: bool = False, text: str 
         if ctl.report is not None and step.action != "final_answer":
             ended_by = "report already written; run ended by the controller"
             break
+        if step.action == "final_answer" and (hint := ctl.unfinished()):
+            history += [assistant_msg(step), tool_msg(ctl.refuse(hint))]
+            continue
         if step.action == "final_answer":
             final_text = str(step.args.get("text", "")).strip()
             ended_by = "final_answer"
