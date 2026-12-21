@@ -2,8 +2,8 @@
 environment.py — shared simulated environment for Version A and Version C.
 Owner: package 1.  Version B (LLM-only) must NOT import this file.
 
-Progress phase: small hand-written data below.
-Final phase: graph and places come from data/ (built once by scripts/build_osm_data.py).
+Data: data/destinations.json, data/hotels.json, data/transport.json (simulated for now);
+the road graph is simulated below until the OSM step (#7, #10) replaces it.
 The function signatures (the contract in the blueprint) stay the same in both phases.
 
 All prices, rooms, seats, opening hours and style tags are SIMULATED.
@@ -72,38 +72,63 @@ KNOWN_ROUTE_IDS = {
 }
 
 # ---------------------------------------------------------------------------
-# 2. Accommodations (progress phase: fictional hotels; final: data/hotels.json)
+# 2. Hotels and transport (data/hotels.json, data/transport.json — simulated)
 # ---------------------------------------------------------------------------
-_BASE_ACCOMMODATIONS = {
-    "H1": {"name": "Lembang Villa", "price": 150_000, "rooms_available": 0},
-    "H2": {"name": "Dago Backpacker", "price": 200_000, "rooms_available": 3},
-    "H3": {"name": "Braga Heritage", "price": 480_000, "rooms_available": 2},
-}
+def _load(name: str) -> dict:
+    data = json.loads((DATA_DIR / name).read_text(encoding="utf-8"))
+    return {k: v for k, v in data.items() if not k.startswith("_")}
+
+
+_BASE_ACCOMMODATIONS: dict = _load("hotels.json")
+_TRANSPORT = _load("transport.json")
+_BASE_INTERCITY: dict = _TRANSPORT["intercity"]   # tickets to Bandung, with seats_available
+LOCAL: dict = _TRANSPORT["local"]                # transport during the tour, priced per km
 
 # State that actions change. Always initialise through reset().
 ACCOMMODATIONS: dict = {}
+INTERCITY: dict = {}
 BOOKINGS: list = []
 LAST_ROUTES: dict = {}
 
 
 def reset(scenario: str = "S1") -> None:
-    """Restore the initial state of a scenario. Call at the start of every run."""
-    global ACCOMMODATIONS, BOOKINGS, LAST_ROUTES
+    """Restore the initial state of a scenario. Call at the start of every run.
+
+    SCENARIOS[s]["initial_state"] may override "rooms" (hotel id -> rooms) and
+    "seats" (ticket id -> seats), e.g. S11: {"seats": {"T01": 0}}.
+    """
+    global ACCOMMODATIONS, INTERCITY, BOOKINGS, LAST_ROUTES
     ACCOMMODATIONS = copy.deepcopy(_BASE_ACCOMMODATIONS)
-    rooms = SCENARIOS[scenario].get("initial_state", {}).get("rooms", {})
-    for acc_id, n in rooms.items():
+    INTERCITY = copy.deepcopy(_BASE_INTERCITY)
+    state = SCENARIOS[scenario].get("initial_state", {})
+    for acc_id, n in state.get("rooms", {}).items():
         ACCOMMODATIONS[acc_id]["rooms_available"] = n
+    for ticket_id, n in state.get("seats", {}).items():
+        INTERCITY[ticket_id]["seats_available"] = n
     BOOKINGS = []
     LAST_ROUTES = {}
 
 
 def snapshot() -> dict:
-    """Current state: rooms (and seats in the final phase) + bookings."""
+    """Current state: rooms, ticket seats and every booking attempt."""
     return {
         "rooms": {k: v["rooms_available"] for k, v in ACCOMMODATIONS.items()},
-        "seats": {},  # final phase: transport seats
+        "seats": {k: v["seats_available"] for k, v in INTERCITY.items()},
         "bookings": copy.deepcopy(BOOKINGS),
     }
+
+
+def _next_booking_id() -> str:
+    """Booking ids count confirmed bookings only: BK-001, BK-002, ..."""
+    confirmed = sum(1 for b in BOOKINGS if b["status"] == "confirmed")
+    return f"BK-{confirmed + 1:03d}"
+
+
+def _failed(item_type: str, item_id: str, name: str, price: int, route_id: str | None, reason: str) -> dict:
+    """Record a failed attempt (the report shows it; totals only count confirmed ones)."""
+    BOOKINGS.append({"booking_id": None, "type": item_type, "item_id": item_id, "name": name,
+                     "price": price, "route_id": route_id, "status": "failed", "reason": reason})
+    return {"status": "failed", "reason": reason}
 
 
 # ---------------------------------------------------------------------------
@@ -191,18 +216,12 @@ def book_accommodation(accommodation_id: str, route_id: str) -> dict:
     if acc is None:
         return {"status": "failed", "reason": f"unknown accommodation {accommodation_id}"}
     if acc["rooms_available"] <= 0:
-        reason = f"{acc['name']} is fully booked"
-        # Failed attempts are recorded too, so the report can show them.
-        # Totals only count status == "confirmed" (common/budget.py).
-        BOOKINGS.append({"booking_id": None, "type": "hotel", "item_id": accommodation_id,
-                         "name": acc["name"], "price": acc["price"], "route_id": route_id,
-                         "status": "failed", "reason": reason})
-        return {"status": "failed", "reason": reason}
+        return _failed("hotel", accommodation_id, acc["name"], acc["price"], route_id,
+                       f"{acc['name']} is fully booked")
 
     acc["rooms_available"] -= 1
-    confirmed = sum(1 for b in BOOKINGS if b["status"] == "confirmed")
     booking = {
-        "booking_id": f"BK-{confirmed + 1:03d}",
+        "booking_id": _next_booking_id(),
         "type": "hotel",
         "item_id": accommodation_id,
         "name": acc["name"],
@@ -216,7 +235,7 @@ def book_accommodation(accommodation_id: str, route_id: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 4. Final-phase tools (same contract; implement after the progress demo)
+# 4. Destinations, transport, entry fees
 # ---------------------------------------------------------------------------
 def search_destinations(styles: list[str], max_fee: int | None = None) -> list[dict]:
     """Observe: destinations with at least one matching style tag and entry fee <= max_fee.
@@ -236,23 +255,73 @@ def search_destinations(styles: list[str], max_fee: int | None = None) -> list[d
     return found
 
 
+def ticket_name(ticket_id: str) -> str:
+    t = INTERCITY[ticket_id]
+    return f"{t['mode']} {t['origin']} {t['depart']}–{t['arrive']}"
+
+
+def local_price(local_id: str, route_id: str) -> int:
+    """Local transport for a whole route: price_per_km × route distance."""
+    route = get_route(route_id)
+    if route is None:
+        raise ValueError("local transport needs the route_id of a route from get_routes")
+    return int(LOCAL[local_id]["price_per_km"] * route["distance_km"])
+
+
 def search_transport(kind: str, origin: str | None = None, route_id: str | None = None) -> list[dict]:
-    """kind='intercity' (tickets to Bandung) or 'local' (priced per km of route_id). Seats hidden."""
-    raise NotImplementedError("final phase — package 1")
+    """Observe: kind="intercity" → tickets to Bandung (cheapest first; seats hidden),
+    optionally only from `origin`. kind="local" → transport during the tour, priced for route_id.
+    """
+    if kind == "intercity":
+        found = [{"id": t_id, "mode": t["mode"], "origin": t["origin"], "depart": t["depart"],
+                  "arrive": t["arrive"], "price": t["price"]}
+                 for t_id, t in INTERCITY.items()
+                 if origin is None or t["origin"].lower() == origin.strip().lower()]
+        return sorted(found, key=lambda t: (t["price"], t["arrive"], t["id"]))
+    if kind == "local":
+        route = get_route(route_id) if route_id else None
+        if route is None:
+            raise ValueError("local transport needs the route_id of a route from get_routes")
+        found = [{"id": l_id, "mode": l["mode"], "price_per_km": l["price_per_km"],
+                  "distance_km": route["distance_km"], "price": local_price(l_id, route_id)}
+                 for l_id, l in LOCAL.items()]
+        return sorted(found, key=lambda l: (l["price"], l["id"]))
+    raise ValueError(f'kind must be "intercity" or "local", got {kind!r}')
 
 
-def book_transport(transport_id: str) -> dict:
-    """Book a ticket or local transport. Returns the item price only, no totals."""
-    raise NotImplementedError("final phase — package 1")
+def book_transport(transport_id: str, route_id: str | None = None) -> dict:
+    """Act: book a ticket to Bandung (T..) or local transport for a route (L.., needs route_id).
+
+    Returns the item price only, no totals. A sold-out ticket is recorded as a failed attempt.
+    """
+    if transport_id in INTERCITY:
+        t = INTERCITY[transport_id]
+        name = ticket_name(transport_id)
+        if t["seats_available"] <= 0:
+            return _failed("intercity", transport_id, name, t["price"], route_id, f"{name} is sold out")
+        t["seats_available"] -= 1
+        booking = {"booking_id": _next_booking_id(), "type": "intercity", "item_id": transport_id,
+                   "name": name, "price": t["price"], "route_id": route_id,
+                   "depart": t["depart"], "arrive": t["arrive"], "status": "confirmed"}
+    elif transport_id in LOCAL:
+        if get_route(route_id) is None:
+            return {"status": "failed", "reason": f"unknown route {route_id}; local transport needs a route from get_routes"}
+        route = get_route(route_id)
+        booking = {"booking_id": _next_booking_id(), "type": "local", "item_id": transport_id,
+                   "name": LOCAL[transport_id]["mode"], "price": local_price(transport_id, route_id),
+                   "route_id": route_id, "distance_km": route["distance_km"], "status": "confirmed"}
+    else:
+        return {"status": "failed", "reason": f"unknown transport {transport_id}"}
+    BOOKINGS.append(booking)
+    return {"status": "confirmed", **{k: v for k, v in booking.items() if k != "status"}}
 
 
 def get_entry_fees(route_id: str) -> int:
-    """Sum of destination entry fees on a route.
-
-    Still 0: fees are added to the budget together with tickets and local transport (#27),
-    so every total in the outputs changes in one step instead of twice.
-    """
-    return 0
+    """Sum of the destination entry fees on a route (0 for an unknown route)."""
+    route = get_route(route_id)
+    if route is None:
+        return 0
+    return sum(DESTINATIONS[NAME_TO_ID[name]]["entry_fee"] for name in route["stops"])
 
 
 if __name__ == "__main__":
@@ -262,6 +331,10 @@ if __name__ == "__main__":
     for r in get_routes(["Braga", "Gedung Sate", "Farmhouse Lembang"], "08:00"):
         print(r)
     print(search_accommodations(440_000))
+    print(search_transport("intercity", "Jakarta"))
+    print(search_transport("local", route_id="RT1"))
+    print(book_transport("T01"), book_transport("L01", "RT1"))
     print(book_accommodation("H1", "RT1"))
     print(book_accommodation("H2", "RT1"))
+    print("entry fees RT1:", get_entry_fees("RT1"))
     print(snapshot())

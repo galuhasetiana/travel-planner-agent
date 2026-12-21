@@ -157,7 +157,7 @@ class Controller:
             return self.refuse(f"book with the approved route {route_id}, not {args['route_id']}")
         if self.budget is None:
             return self.refuse("no budget is known, so nothing can be booked")
-        args = {**args, "route_id": route_id} if action == "book_accommodation" else args
+        args = {**args, "route_id": route_id}   # hotel check-in and local transport use the approved route
         check = check_budget(action, args, route_id, self.budget)
         if "error" in check:
             return self.refuse(check["error"])
