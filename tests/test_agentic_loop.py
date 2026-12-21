@@ -160,3 +160,46 @@ def test_ticket_over_budget_is_refused(monkeypatch):
     script(monkeypatch, [ROUTES, ASK5, SEARCH, ASK7, S("book_transport", transport_id="T02"), FINAL])
     r = app.run("P2")                       # 60k + 40k + 150k > Rp200.000
     assert r.bookings == [] and env.snapshot()["seats"]["T02"] == 30
+
+
+# ---- final phase: ticket + local transport + hotel --------------------------------------------
+ROUTES9 = S("get_routes", destinations=TRIO, departure_time="09:00")
+TICKETS = S("search_transport", kind="intercity", origin="Jakarta", arrive_by="09:00")
+LOCAL = S("search_transport", kind="local", route_id="RT1")
+BOOK_T01 = S("book_transport", transport_id="T01")
+BOOK_T02 = S("book_transport", transport_id="T02")
+BOOK_L01 = S("book_transport", transport_id="L01", route_id="RT1")
+
+
+def test_s1_books_ticket_local_then_moves_to_h2(monkeypatch):
+    script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, BOOK_L01, BOOK_H1, BOOK_H2, REPORT, FINAL])
+    r = app.run("S1")
+    assert [(b["id"], b["status"]) for b in r.bookings] == [
+        ("T01", "confirmed"), ("L01", "confirmed"), ("H1", "failed"), ("H2", "confirmed")]
+    assert r.all_booked and r.within_budget and r.total_cost == 85_000 + 60_000 + 40_000 + 200_000
+
+
+def test_failed_hotel_tells_the_llm_which_hotel_is_next(monkeypatch):
+    calls = script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, BOOK_L01, BOOK_H1, FINAL])
+    app.run("S1")
+    assert "book H2 next" in calls[-1][-2]["content"]
+
+
+def test_sold_out_ticket_tells_the_llm_to_take_another(monkeypatch):
+    calls = script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, BOOK_T02, FINAL])
+    r = app.run("S11")
+    assert [(b["id"], b["status"]) for b in r.bookings] == [("T01", "failed"), ("T02", "confirmed")]
+    assert "another ticket" in calls[7][-2]["content"]   # the tool message of the failed T01
+
+
+def test_budget_gone_after_the_ticket_nothing_is_booked(monkeypatch):
+    """S2: Rp300.000 cannot pay ticket + local + fees + the cheapest hotel, so the ticket is refused."""
+    script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, FINAL])
+    r = app.run("S2")
+    assert r.bookings == [] and not r.all_booked
+
+
+def test_the_llms_own_max_price_is_ignored(monkeypatch):
+    calls = script(monkeypatch, [ROUTES9, ASK5, S("search_accommodations", max_price=100_000), FINAL])
+    app.run("S1")
+    assert '"count": 3' in calls[-1][-2]["content"]         # all three hotels, not the ones under Rp100.000
