@@ -1,0 +1,13 @@
+[Perception] {'destinations': [], 'styles': ['alam', 'budaya'], 'origin': 'Jakarta', 'departure_time': '09:00', 'budget': 300000}
+[Action] search_destinations(['alam', 'budaya'], max_fee=300000) -> 5 shown
+[Decision] Rule R: top 5 for ['alam', 'budaya']: 1. Braga ['budaya', 'kuliner', 'belanja'] Rp0; 2. Museum Geologi ['budaya', 'keluarga'] Rp3,000; 3. Gedung Sate ['budaya'] Rp5,000; 4. Taman Hutan Raya Djuanda ['alam'] Rp20,000; 5. Dusun Bambu ['alam', 'keluarga', 'kuliner'] Rp25,000
+[User] step 3: pick by number or name -> 'Braga, Gedung Sate, Farmhouse Lembang'
+[Decision] Rule P: chosen ['Braga', 'Gedung Sate', 'Farmhouse Lembang']
+[Action] get_routes(['Braga', 'Gedung Sate', 'Farmhouse Lembang'], 09:00) -> [('RT1', 30.0), ('RT3', 40.0), ('RT2', 45.0)]
+[Decision] Rule 1: shortest route RT1 (30.0 km), finish 16:00, local transport Rp60,000
+[User] step 5: Route RT1 Braga -> Gedung Sate -> Farmhouse Lembang, finish 16:00. OK? -> 'yes'
+[Action] search_transport(intercity, Jakarta) -> arrive by 09:00: T01
+[Decision] Rule 7: ticket T01 bus ekonomi arrives 09:00, Rp85,000; tour finishes 16:00. Rule 8: local L01 Rp60,000
+[Action] search_accommodations(max_price=115000) -> []
+[Result] Rule 3: no accommodation within budget (Rp115,000 left). Agent stops.
+[Action] generate_report -> outputs\S2_A_1_report.md

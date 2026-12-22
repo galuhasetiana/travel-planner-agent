@@ -12,7 +12,7 @@ TRIO = ["Braga", "Gedung Sate", "Farmhouse Lembang"]
 @pytest.fixture(autouse=True)
 def s1(tmp_path, monkeypatch):
     monkeypatch.setattr(report, "OUTPUT_DIR", tmp_path)
-    env.reset("S1")          # H1 full, H2 3 rooms, H3 2 rooms
+    env.reset("P1")          # H1 full, H2 3 rooms, H3 2 rooms
 
 
 def test_get_routes_short_and_sorted():
@@ -69,9 +69,9 @@ def test_controller_unknown_and_final_phase_actions():
 def test_generate_report_uses_context(tmp_path):
     run_tool("get_routes", {"destinations": TRIO, "departure_time": "08:00"})
     run_tool("book_accommodation", {"accommodation_id": "H2", "route_id": "RT1"})
-    r = run_tool("generate_report", {}, ctx={"scenario": "S1", "budget": 500_000, "run_no": 1, "route_id": "RT1"})
+    r = run_tool("generate_report", {}, ctx={"scenario": "P1", "budget": 500_000, "run_no": 1, "route_id": "RT1"})
     assert r["total"] == 300_000 and r["items"] == ["[x] hotel: Dago Backpacker (BK-001) — Rp200,000"]
-    assert (tmp_path / "S1_C_1_report.md").exists()
+    assert (tmp_path / "P1_C_1_report.md").exists()
 
 
 def test_item_from_and_check_budget():
@@ -117,3 +117,11 @@ def test_book_transport_via_tools_and_budget():
     assert item_from("book_transport", {"transport_id": "l01"}) == ("local", "L01")
     check = check_budget("book_transport", {"transport_id": "L03"}, "RT1", 500_000)
     assert check["ok"] and check["item_cost"] == 105_000 and check["committed"] == 185_000
+
+
+def test_get_weather_tool_reads_the_scenario():
+    env.reset("S12")
+    r = run_tool("get_weather", {"date": "2027-01-10", "area": "lembang"})
+    assert r["rain"] and "Farmhouse Lembang" in r["outdoor_places"]
+    env.reset("S5")
+    assert not run_tool("get_weather", {"date": "2027-01-10", "area": "Lembang"})["rain"]

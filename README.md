@@ -43,14 +43,22 @@ Context window: `NUM_CTX` in `.env` (default 16384) is used by Version B and C. 
 
 ## Run
 
+Scenarios live in `common/scenarios.py`: `S1`-`S12` are the final scenarios (the user lives in Jakarta, so every plan has an intercity ticket, local transport and a hotel); `P1`, `P2`, `P5`, `P6` are the progress-phase ones (named places, no ticket).
+
 ```bash
-python -m agent.agent --scenario S1
-python -m llm.llm_app --scenario S1 --prompt 1   # chat only (1 = simple, 2 = structured)
-python run_experiment.py --scenario S1 --prompt both   # Version B, saved to outputs/ with state_after
-python -m agentic_ai.agentic_app --scenario S1
-python run_experiment.py          # all versions × all scenarios → outputs/summary.csv
-pytest                            # unit tests (budget guard, approval)
+python -m agent.agent --scenario S1                    # Version A (no Ollama needed)
+python -m llm.llm_app --scenario S1 --prompt 2         # Version B chat only (1 = simple, 2 = structured)
+python -m agentic_ai.agentic_app --scenario S1         # Version C
+python -m agentic_ai.agentic_app --scenario S1 --interactive   # answer steps 3, 5 and 7 yourself
+
+python run_experiment.py --main --versions A           # S1-S12 x version, temperature 0 (A needs no LLM)
+python run_experiment.py --main --versions B,C --skip-done
+python run_experiment.py --main --scenarios S12 --versions A,B,C --p1   # S12: Version C gets get_weather
+python run_experiment.py --variability                 # S1, S10, S11 x B, C, temperature 0.7, seeds 1-3
+pytest                                                 # unit tests
 ```
+
+Every run writes `outputs/<scenario>_<version>_<run>.json` (result), `.txt` (trace), `_report.md` (checklist), `.ics` (calendar) and `_email.txt` (email, never sent). `run_experiment.py` adds one row per run to `outputs/summary.csv`. One Version C run takes about 4-8 minutes on a CPU-only laptop, so the full matrix needs a few hours; `--skip-done` resumes an interrupted batch. Laptop, model, temperature and seed of the reported results are listed in `docs/results/final/README.md`.
 
 ## Project structure
 

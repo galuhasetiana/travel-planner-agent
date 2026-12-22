@@ -1,0 +1,18 @@
+[Perception] {'destinations': [], 'styles': ['alam', 'budaya'], 'origin': 'Jakarta', 'departure_time': '09:00', 'budget': 1000000}
+[Action] search_destinations(['alam', 'budaya'], max_fee=1000000) -> 5 shown
+[Decision] Rule R: top 5 for ['alam', 'budaya']: 1. Braga ['budaya', 'kuliner', 'belanja'] Rp0; 2. Museum Geologi ['budaya', 'keluarga'] Rp3,000; 3. Gedung Sate ['budaya'] Rp5,000; 4. Taman Hutan Raya Djuanda ['alam'] Rp20,000; 5. Dusun Bambu ['alam', 'keluarga', 'kuliner'] Rp25,000
+[User] step 3: pick by number or name -> 'Braga, Gedung Sate, Farmhouse Lembang'
+[Decision] Rule P: chosen ['Braga', 'Gedung Sate', 'Farmhouse Lembang']
+[Action] get_routes(['Braga', 'Gedung Sate', 'Farmhouse Lembang'], 09:00) -> [('RT1', 30.0), ('RT3', 40.0), ('RT2', 45.0)]
+[Decision] Rule 1: shortest route RT1 (30.0 km), finish 16:00, local transport Rp60,000
+[User] step 5: Route RT1 Braga -> Gedung Sate -> Farmhouse Lembang, finish 16:00. OK? -> 'yes'
+[Action] search_transport(intercity, Jakarta) -> arrive by 09:00: T01
+[Decision] Rule 7: ticket T01 bus ekonomi arrives 09:00, Rp85,000; tour finishes 16:00. Rule 8: local L01 Rp60,000
+[Action] search_accommodations(max_price=815000) -> [('H1', 150000), ('H2', 200000), ('H3', 480000)]
+[Decision] Rule 2: cheapest hotel within budget H1 Lembang Villa Rp150,000; planned total Rp335,000 of Rp1,000,000
+[User] step 7: Final plan: ticket T01 + RT1 + Lembang Villa, total Rp335,000. Book it? -> 'yes'
+[Action] book intercity T01 -> {'status': 'confirmed', 'booking_id': 'BK-001', 'type': 'intercity', 'item_id': 'T01', 'name': 'bus ekonomi Jakarta 06:00–09:00', 'price': 85000, 'route_id': 'RT1', 'depart': '06:00', 'arrive': '09:00'}
+[Action] book local L01 -> {'status': 'confirmed', 'booking_id': 'BK-002', 'type': 'local', 'item_id': 'L01', 'name': 'mobil online', 'price': 60000, 'route_id': 'RT1', 'distance_km': 30.0}
+[Action] book hotel H1 -> {'status': 'failed', 'reason': 'Lembang Villa is fully booked'}
+[Result] Rule 5: booking failed (Lembang Villa is fully booked). Agent stops without retrying.
+[Action] generate_report -> outputs\S1_A_1_report.md

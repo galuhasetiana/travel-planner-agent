@@ -13,7 +13,7 @@ TRIO = ["Braga", "Gedung Sate", "Farmhouse Lembang"]
 
 @pytest.fixture(autouse=True)
 def s1():
-    env.reset("S1")
+    env.reset("P1")
     env.get_routes(TRIO, "08:00")          # RT1 30 km, 7 h
 
 
@@ -70,7 +70,7 @@ def test_book_ticket_takes_a_seat():
 
 
 def test_sold_out_ticket_is_recorded_as_failed(monkeypatch):
-    s11 = dict(scenarios.SCENARIOS["S1"], initial_state={"rooms": {"H1": 0}, "seats": {"T01": 0}})
+    s11 = dict(scenarios.SCENARIOS["P1"], initial_state={"rooms": {"H1": 0}, "seats": {"T01": 0}})
     monkeypatch.setitem(scenarios.SCENARIOS, "S11x", s11)
     env.reset("S11x")
     r = env.book_transport("T01")

@@ -22,7 +22,7 @@ def test_perceive_handles_typos_and_indonesian():
 
 
 def test_s1_stops_when_h1_is_full():
-    r = run("S1")
+    r = run("P1")
     assert r.route_id == "RT1"
     assert r.bookings == [{"type": "hotel", "id": "H1", "status": "failed", "booking_id": None}]
     assert "Rule 5" in r.final_text and r.all_booked is False
@@ -30,44 +30,44 @@ def test_s1_stops_when_h1_is_full():
 
 
 def test_s2_no_hotel_within_budget():
-    r = run("S2")
+    r = run("P2")
     assert r.bookings == [] and "Rule 3" in r.final_text
 
 
 def test_s5_books_h1_when_available():
-    r = run("S5")
+    r = run("P5")
     assert r.bookings[0]["status"] == "confirmed" and r.bookings[0]["id"] == "H1"
     assert r.total_cost == 250_000 and r.within_budget and r.all_booked   # 60k local + 40k entry + 150k H1
     assert r.state_after["rooms"]["H1"] == 1
 
 
 def test_s6_fails_at_h1_and_never_tries_h3():
-    r = run("S6")
+    r = run("P6")
     assert [b["id"] for b in r.bookings] == ["H1"] and "Rule 5" in r.final_text
     assert r.state_after["rooms"]["H3"] == 2
 
 
 def test_report_lists_only_real_bookings(tmp_path):
-    r = run("S1")
-    text = (tmp_path / "S1_A_1_report.md").read_text(encoding="utf-8")
+    r = run("P1")
+    text = (tmp_path / "P1_A_1_report.md").read_text(encoding="utf-8")
     assert "- [ ] hotel: Lembang Villa — failed (Lembang Villa is fully booked)" in text
-    assert "No booking was confirmed" in text and r.report_file.endswith("S1_A_1_report.md")
+    assert "No booking was confirmed" in text and r.report_file.endswith("P1_A_1_report.md")
 
 
 def test_trace_file_contains_user_answers(tmp_path):
-    run("S1")
-    trace = (tmp_path / "S1_A_1.txt").read_text(encoding="utf-8")
+    run("P1")
+    trace = (tmp_path / "P1_A_1.txt").read_text(encoding="utf-8")
     assert "[User] step 5:" in trace and "[User] step 7:" in trace
 
 
 def test_own_text_replaces_scenario_input():
-    r = run("S5", text="jl braga, gedung sate, farmhous lembang jam 7.30 budget Rp 300.000")
+    r = run("P5", text="jl braga, gedung sate, farmhous lembang jam 7.30 budget Rp 300.000")
     assert r.input.startswith("jl braga")
     assert r.total_cost == 250000 and r.all_booked
 
 
 def test_own_text_missing_budget_stops_rule0():
-    r = run("S5", text="mau ke braga, gedung sate dan farmhouse jam 08:00")
+    r = run("P5", text="mau ke braga, gedung sate dan farmhouse jam 08:00")
     assert r.route_id is None and "missing budget" in r.final_text
 
 
@@ -77,7 +77,7 @@ STYLE_TEXT = "Saya dari jakrta, suka alam dan sejarah, berangkat jam 08:00, budg
 
 def add_scenario(monkeypatch, answers, rooms=None):
     """Temporary scripted scenario based on S5 (all rooms free)."""
-    s = dict(scenarios.SCENARIOS["S5"], input=STYLE_TEXT, user_answers=answers)
+    s = dict(scenarios.SCENARIOS["P5"], input=STYLE_TEXT, user_answers=answers)
     if rooms:
         s["initial_state"] = {"rooms": rooms}
     monkeypatch.setitem(scenarios.SCENARIOS, "T", s)

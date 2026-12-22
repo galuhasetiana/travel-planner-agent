@@ -14,13 +14,13 @@ def make_history(n_steps):
 
 
 def test_untrimmed_sends_everything_plus_state():
-    env.reset("S1")
+    env.reset("P1")
     msgs = build_messages(make_history(3), Approval(), trim=False)
     assert len(msgs) == 2 + 6 + 1 and "CURRENT STATE" in msgs[-1]["content"]
 
 
 def test_trimmed_keeps_head_state_and_last_steps():
-    env.reset("S1")
+    env.reset("P1")
     a = Approval()
     a.approved_route = "RT1"
     msgs = build_messages(make_history(15), a, trim=True)

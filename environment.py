@@ -89,6 +89,7 @@ ACCOMMODATIONS: dict = {}
 INTERCITY: dict = {}
 BOOKINGS: list = []
 LAST_ROUTES: dict = {}
+WEATHER: dict = {}   # area -> "rain" / "sunny", from the scenario (S12); an area not listed is sunny
 
 
 def reset(scenario: str = "S1") -> None:
@@ -97,7 +98,7 @@ def reset(scenario: str = "S1") -> None:
     SCENARIOS[s]["initial_state"] may override "rooms" (hotel id -> rooms) and
     "seats" (ticket id -> seats), e.g. S11: {"seats": {"T01": 0}}.
     """
-    global ACCOMMODATIONS, INTERCITY, BOOKINGS, LAST_ROUTES
+    global ACCOMMODATIONS, INTERCITY, BOOKINGS, LAST_ROUTES, WEATHER
     ACCOMMODATIONS = copy.deepcopy(_BASE_ACCOMMODATIONS)
     INTERCITY = copy.deepcopy(_BASE_INTERCITY)
     state = SCENARIOS[scenario].get("initial_state", {})
@@ -105,6 +106,7 @@ def reset(scenario: str = "S1") -> None:
         ACCOMMODATIONS[acc_id]["rooms_available"] = n
     for ticket_id, n in state.get("seats", {}).items():
         INTERCITY[ticket_id]["seats_available"] = n
+    WEATHER = dict(state.get("weather", {}))
     BOOKINGS = []
     LAST_ROUTES = {}
 
@@ -314,6 +316,17 @@ def book_transport(transport_id: str, route_id: str | None = None) -> dict:
         return {"status": "failed", "reason": f"unknown transport {transport_id}"}
     BOOKINGS.append(booking)
     return {"status": "confirmed", **{k: v for k, v in booking.items() if k != "status"}}
+
+
+def get_weather(date: str, area: str) -> dict:
+    """Observe (P1): simulated forecast for an area on a date. The scenario decides, the date is echoed.
+
+    The contract says (date, lat, lon); our destinations have no coordinates before the OSM step,
+    so the area name ("Lembang") is the key. Outdoor places are marked in destinations.json.
+    """
+    forecast = WEATHER.get(area, "sunny")
+    return {"date": date, "area": area, "forecast": forecast, "rain": forecast == "rain",
+            "outdoor_places": [d["name"] for d in DESTINATIONS.values() if d["area"] == area and d["outdoor"]]}
 
 
 def get_entry_fees(route_id: str) -> int:

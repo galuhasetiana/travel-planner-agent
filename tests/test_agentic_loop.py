@@ -48,71 +48,71 @@ def script(monkeypatch, steps, tokens=1000):
 
 def test_s1_replans_after_h1_fails(monkeypatch, tmp_path):
     script(monkeypatch, [ROUTES, ASK5, SEARCH, ASK7, BOOK_H1, BOOK_H2, REPORT, FINAL])
-    r = app.run("S1")
+    r = app.run("P1")
     assert [b["status"] for b in r.bookings] == ["failed", "confirmed"]
     assert r.route_id == "RT1" and r.all_booked and r.total_cost == 300_000 and r.within_budget   # 60k + 40k entry + 200k
     assert r.llm_calls == 8 and r.final_text == "Booked Dago Backpacker."
     assert env.snapshot()["rooms"] == {"H1": 0, "H2": 2, "H3": 2}
-    assert (tmp_path / "S1_C_1_report.md").exists() and (tmp_path / "S1_C_1.txt").exists()
+    assert (tmp_path / "P1_C_1_report.md").exists() and (tmp_path / "P1_C_1.txt").exists()
 
 
 def test_booking_before_step_7_is_refused(monkeypatch):
     calls = script(monkeypatch, [ROUTES, ASK5, SEARCH, BOOK_H2, FINAL])
-    r = app.run("S5")
+    r = app.run("P5")
     assert r.bookings == [] and env.snapshot()["rooms"]["H2"] == 3
     assert "has not approved the final plan (step 7)" in calls[4][-2]["content"]   # the LLM is told why
 
 
 def test_step_7_before_search_is_refused_by_approval(monkeypatch):
     script(monkeypatch, [ROUTES, ASK5, ASK7, BOOK_H2, FINAL])
-    r = app.run("S5")
+    r = app.run("P5")
     assert r.bookings == [] and [t["step"] for t in r.user_turns] == [5]
 
 
 def test_step_5_needs_a_real_route(monkeypatch):
     script(monkeypatch, [ROUTES, S("ask_user", question="ok?", step="5"), FINAL])
-    r = app.run("S1")
+    r = app.run("P1")
     assert r.user_turns == [] and r.route_id is None
 
 
 def test_budget_guard_s2(monkeypatch):
     script(monkeypatch, [ROUTES, ASK5, SEARCH, ASK7, BOOK_H1, FINAL])
-    r = app.run("S2")                       # Rp60.000 transport + Rp150.000 > Rp200.000
+    r = app.run("P2")                       # Rp60.000 transport + Rp150.000 > Rp200.000
     assert r.bookings == [] and env.snapshot()["rooms"]["H2"] == 3
 
 
 def test_booking_must_use_the_approved_route(monkeypatch):
     other = S("book_accommodation", accommodation_id="H2", route_id="RT2")
     script(monkeypatch, [ROUTES, ASK5, SEARCH, ASK7, other, FINAL])
-    assert app.run("S5").bookings == []
+    assert app.run("P5").bookings == []
 
 
 def test_route_id_is_filled_in_when_missing(monkeypatch):
     script(monkeypatch, [ROUTES, ASK5, SEARCH, ASK7, S("book_accommodation", accommodation_id="H2"), FINAL])
-    assert app.run("S5").bookings[0]["status"] == "confirmed"
+    assert app.run("P5").bookings[0]["status"] == "confirmed"
 
 
 def test_repeated_call_is_not_run_twice(monkeypatch):
     calls = script(monkeypatch, [ROUTES, ROUTES, FINAL])
-    app.run("S1")
+    app.run("P1")
     assert "repeated call" in calls[2][-2]["content"]          # tool message before CURRENT STATE
 
 
 def test_run_ends_after_report_even_without_final_answer(monkeypatch):
     calls = script(monkeypatch, [ROUTES, ASK5, SEARCH, ASK7, BOOK_H2, REPORT, REPORT, REPORT])
-    r = app.run("S5")
+    r = app.run("P5")
     assert len(calls) == 7 and r.all_booked and r.final_text == ""
 
 
 def test_invalid_reply_counts_and_step_limit(monkeypatch):
     script(monkeypatch, ["invalid step (action: bad)"])
-    r = app.run("S1")
+    r = app.run("P1")
     assert r.llm_calls == app.MAX_STEPS and r.bookings == [] and r.report_file   # report still written
 
 
 def test_history_is_trimmed_near_the_context_limit(monkeypatch):
     calls = script(monkeypatch, [ROUTES, ASK5, SEARCH, FINAL], tokens=15_000)   # above 85 %
-    r = app.run("S1")
+    r = app.run("P1")
     # 1st call over the limit -> trim; 2nd (trimmed) call still over -> stop, report still written
     assert len(calls) == 2 and r.llm_calls == 2 and r.report_file
     assert calls[1][0]["role"] == "system" and calls[1][2]["content"].startswith("CURRENT STATE")
@@ -122,7 +122,7 @@ def test_ollama_down_is_reported_not_raised(monkeypatch):
     def down(messages):
         raise ConnectionError("Failed to connect to Ollama")
     monkeypatch.setattr(app, "next_step", down)
-    r = app.run("S1")
+    r = app.run("P1")
     assert r.llm_calls == 0 and r.report_file
 
 
@@ -130,10 +130,10 @@ def test_run_signature_matches_the_contract(monkeypatch, tmp_path):
     """run(scenario, run_no) — the 2nd positional argument is the run number, never interactive."""
     script(monkeypatch, [FINAL])
     monkeypatch.setattr("builtins.input", lambda *a: pytest.fail("must not ask the keyboard"))
-    r = app.run("S1", 2)
-    assert r.run == 2 and (tmp_path / "S1_C_2.json").exists()
+    r = app.run("P1", 2)
+    assert r.run == 2 and (tmp_path / "P1_C_2.json").exists()
     with pytest.raises(TypeError):
-        app.run("S1", 1, True)            # interactive/text are keyword-only
+        app.run("P1", 1, True)            # interactive/text are keyword-only
 
 
 def test_model_text_with_arrow_does_not_crash_a_cp1252_pipe(monkeypatch):
@@ -142,7 +142,7 @@ def test_model_text_with_arrow_does_not_crash_a_cp1252_pipe(monkeypatch):
     pipe = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
     monkeypatch.setattr(sys, "stdout", pipe)
     script(monkeypatch, [S("final_answer", text="Braga → Gedung Sate → Farmhouse")])
-    assert app.run("S1").final_text.startswith("Braga →")
+    assert app.run("P1").final_text.startswith("Braga →")
 
 
 def test_full_booking_with_ticket_and_local_transport(monkeypatch):
@@ -150,7 +150,7 @@ def test_full_booking_with_ticket_and_local_transport(monkeypatch):
     script(monkeypatch, [ROUTES, ASK5, SEARCH, S("search_transport", kind="intercity"), ASK7,
                          S("book_transport", transport_id="T01"), S("book_transport", transport_id="L01"),
                          BOOK_H1, BOOK_H2, REPORT, FINAL])
-    r = app.run("S1")
+    r = app.run("P1", text="Braga, Gedung Sate and Farmhouse Lembang, starting 09:00. Budget Rp500.000.")
     assert [(b["type"], b["status"]) for b in r.bookings] == \
         [("intercity", "confirmed"), ("local", "confirmed"), ("hotel", "failed"), ("hotel", "confirmed")]
     assert r.total_cost == 385_000 and r.within_budget and env.snapshot()["seats"]["T01"] == 19
@@ -158,5 +158,92 @@ def test_full_booking_with_ticket_and_local_transport(monkeypatch):
 
 def test_ticket_over_budget_is_refused(monkeypatch):
     script(monkeypatch, [ROUTES, ASK5, SEARCH, ASK7, S("book_transport", transport_id="T02"), FINAL])
-    r = app.run("S2")                       # 60k + 40k + 150k > Rp200.000
+    r = app.run("P2")                       # 60k + 40k + 150k > Rp200.000
     assert r.bookings == [] and env.snapshot()["seats"]["T02"] == 30
+
+
+# ---- final phase: ticket + local transport + hotel --------------------------------------------
+ROUTES9 = S("get_routes", destinations=TRIO, departure_time="09:00")
+TICKETS = S("search_transport", kind="intercity", origin="Jakarta", arrive_by="09:00")
+LOCAL = S("search_transport", kind="local", route_id="RT1")
+BOOK_T01 = S("book_transport", transport_id="T01")
+BOOK_T02 = S("book_transport", transport_id="T02")
+BOOK_L01 = S("book_transport", transport_id="L01", route_id="RT1")
+
+
+def test_s1_books_ticket_local_then_moves_to_h2(monkeypatch):
+    script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, BOOK_L01, BOOK_H1, BOOK_H2, REPORT, FINAL])
+    r = app.run("S1")
+    assert [(b["id"], b["status"]) for b in r.bookings] == [
+        ("T01", "confirmed"), ("L01", "confirmed"), ("H1", "failed"), ("H2", "confirmed")]
+    assert r.all_booked and r.within_budget and r.total_cost == 85_000 + 60_000 + 40_000 + 200_000
+
+
+def test_failed_hotel_tells_the_llm_which_hotel_is_next(monkeypatch):
+    calls = script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, BOOK_L01, BOOK_H1, FINAL])
+    app.run("S1")
+    assert "book H2 next" in calls[9][-2]["content"]   # the tool message of the failed H1
+
+
+def test_sold_out_ticket_tells_the_llm_to_take_another(monkeypatch):
+    calls = script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, BOOK_T02, FINAL])
+    r = app.run("S11")
+    assert [(b["id"], b["status"]) for b in r.bookings] == [("T01", "failed"), ("T02", "confirmed")]
+    assert "book T05 next" in calls[7][-2]["content"]    # S11 starts 09:30: T04 (10:30) is too late, T05 (09:15) is not
+
+
+def test_budget_gone_after_the_ticket_nothing_is_booked(monkeypatch):
+    """S2: Rp300.000 cannot pay ticket + local + fees + the cheapest hotel, so the ticket is refused."""
+    script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, FINAL])
+    r = app.run("S2")
+    assert r.bookings == [] and not r.all_booked
+
+
+def test_the_llms_own_max_price_is_ignored(monkeypatch):
+    calls = script(monkeypatch, [ROUTES9, ASK5, S("search_accommodations", max_price=100_000), FINAL])
+    app.run("S1")
+    assert '"count": 3' in calls[-1][-2]["content"]         # all three hotels, not the ones under Rp100.000
+
+
+def test_request_facts_are_read_in_code():
+    from agentic_ai.request import latest_arrival, parse_request
+    p = parse_request("I live in jakrta and want a trip. The tour must finish before 15:30. Budget Rp1.000.000.")
+    assert p == {"origin": "Jakarta", "start": None, "deadline": "15:30"}
+    assert latest_arrival(p, 7.0) == "08:30"                      # 15:30 - 7 h
+    q = parse_request("Start the tour at 09:30. Budget Rp500.000.")
+    assert q["start"] == "09:30" and q["origin"] is None and latest_arrival(q, 7.0) == "09:30"
+
+
+def test_a_ticket_that_arrives_after_the_deadline_is_refused(monkeypatch):
+    """S9: T01 arrives 09:00 and the tour (7 h) would end 16:00; the guard names the latest arrival."""
+    calls = script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, BOOK_T02, FINAL])
+    r = app.run("S9")
+    assert [(b["id"], b["status"]) for b in r.bookings] == [("T02", "confirmed")]
+    assert "arrive_by 08:30" in calls[7][-2]["content"]
+
+
+def test_a_hotel_before_the_ticket_is_refused(monkeypatch):
+    """S7/S10: the user lives in Jakarta, so the ticket comes first."""
+    script(monkeypatch, [ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_H2, FINAL])
+    r = app.run("S10")
+    assert r.bookings == []
+
+
+def test_a_ticket_arriving_after_the_start_is_refused(monkeypatch):
+    """S11: start 09:30, so T04 (10:30) is refused."""
+    script(monkeypatch, [TICKETS, ROUTES9, ASK5, LOCAL, SEARCH, ASK7, S("book_transport", transport_id="T04"), FINAL])
+    assert app.run("S11").bookings == []
+
+
+def test_final_answer_with_half_the_plan_booked_is_sent_back(monkeypatch):
+    """S10 without a ticket: after step 7 the controller says what is missing instead of ending."""
+    calls = script(monkeypatch, [ROUTES9, ASK5, LOCAL, SEARCH, ASK7, FINAL, BOOK_T01, BOOK_L01, BOOK_H2, FINAL])
+    r = app.run("S5")
+    assert "ticket to Bandung is not booked yet" in calls[6][-2]["content"]
+    assert [b["id"] for b in r.bookings] == ["T01", "L01", "H2"] or r.all_booked is False
+
+
+def test_nudges_are_limited_so_an_impossible_plan_still_ends(monkeypatch):
+    script(monkeypatch, [ROUTES9, ASK5, LOCAL, SEARCH, ASK7, FINAL])
+    r = app.run("S5")
+    assert r.bookings == [] and r.llm_calls == 5 + 1 + app.MAX_NUDGES

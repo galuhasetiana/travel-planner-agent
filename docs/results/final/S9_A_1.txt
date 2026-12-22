@@ -1,0 +1,15 @@
+[Perception] {'destinations': ['Braga', 'Gedung Sate', 'Farmhouse Lembang'], 'styles': [], 'origin': 'Jakarta', 'departure_time': '15:30', 'budget': 1000000}
+[Decision] Rule P: chosen ['Braga', 'Gedung Sate', 'Farmhouse Lembang']
+[Action] get_routes(['Braga', 'Gedung Sate', 'Farmhouse Lembang'], 15:30) -> [('RT1', 30.0), ('RT3', 40.0), ('RT2', 45.0)]
+[Decision] Rule 1: shortest route RT1 (30.0 km), finish 22:30, local transport Rp60,000
+[User] step 5: Route RT1 Braga -> Gedung Sate -> Farmhouse Lembang, finish 22:30. OK? -> 'yes'
+[Action] search_transport(intercity, Jakarta) -> arrive by 15:30: T01
+[Decision] Rule 7: ticket T01 bus ekonomi arrives 09:00, Rp85,000; tour finishes 16:00. Rule 8: local L01 Rp60,000
+[Action] search_accommodations(max_price=815000) -> [('H1', 150000), ('H2', 200000), ('H3', 480000)]
+[Decision] Rule 2: cheapest hotel within budget H1 Lembang Villa Rp150,000; planned total Rp335,000 of Rp1,000,000
+[User] step 7: Final plan: ticket T01 + RT1 + Lembang Villa, total Rp335,000. Book it? -> 'yes'
+[Action] book intercity T01 -> {'status': 'confirmed', 'booking_id': 'BK-001', 'type': 'intercity', 'item_id': 'T01', 'name': 'bus ekonomi Jakarta 06:00–09:00', 'price': 85000, 'route_id': 'RT1', 'depart': '06:00', 'arrive': '09:00'}
+[Action] book local L01 -> {'status': 'confirmed', 'booking_id': 'BK-002', 'type': 'local', 'item_id': 'L01', 'name': 'mobil online', 'price': 60000, 'route_id': 'RT1', 'distance_km': 30.0}
+[Action] book hotel H1 -> {'status': 'failed', 'reason': 'Lembang Villa is fully booked'}
+[Result] Rule 5: booking failed (Lembang Villa is fully booked). Agent stops without retrying.
+[Action] generate_report -> outputs\S9_A_1_report.md

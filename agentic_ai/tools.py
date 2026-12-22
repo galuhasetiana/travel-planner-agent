@@ -133,13 +133,16 @@ def _book_accommodation(accommodation_id, route_id) -> dict:
     return env.book_accommodation(acc_id, str(route_id).strip())
 
 
-def _search_transport(kind, origin=None, route_id=None) -> dict:
+def _search_transport(kind, origin=None, route_id=None, arrive_by=None) -> dict:
     kind = str(kind).strip().lower()
     if kind not in ("intercity", "local"):
         raise ToolArgError(f'kind must be "intercity" (ticket to Bandung) or "local" (during the tour), got {kind!r}')
     if kind == "local" and (not route_id or env.get_route(str(route_id).strip()) is None):
         raise ToolArgError("local transport is priced per km of a route: pass the route_id from get_routes")
     found = env.search_transport(kind, origin, str(route_id).strip() if route_id else None)
+    if kind == "intercity" and arrive_by:       # only tickets that arrive in time
+        limit = _time(arrive_by)
+        found = [t for t in found if t["arrive"] <= limit]
     if kind == "intercity":
         out = _short_list(found, ("id", "mode", "depart", "arrive", "price"))
         out["note"] = "cheapest first; the tour starts when the ticket arrives; seats are only known when booking"
@@ -147,7 +150,8 @@ def _search_transport(kind, origin=None, route_id=None) -> dict:
         out = _short_list(found, ("id", "mode", "price_per_km", "price"))
         out["note"] = "price = price_per_km × route distance"
     if not found:
-        out["note"] = f"no ticket from {origin!r}; try origin null"
+        out["note"] = (f"no ticket from {origin!r}"
+                       + (f" that arrives by {arrive_by}" if arrive_by else "") + "; try other arguments")
     return out
 
 
@@ -158,7 +162,13 @@ def _book_transport(transport_id, route_id=None) -> dict:
     return env.book_transport(t_id, str(route_id).strip() if route_id else None)
 
 
+def _get_weather(date, area) -> dict:
+    """P1: the simulated forecast. Only offered to the LLM when ENABLE_P1=true."""
+    return env.get_weather(str(date).strip(), str(area).strip().title())
+
+
 TOOLS = {
+    "get_weather": _get_weather,
     "search_destinations": _search_destinations,
     "get_routes": _get_routes,
     "search_transport": _search_transport,
@@ -172,10 +182,11 @@ CONTROLLER_ACTIONS = ("ask_user", "final_answer")
 DESCRIPTIONS = {
     "search_destinations": "search_destinations(styles: list[str], max_fee: int | null) — places with a matching style tag",
     "get_routes": "get_routes(destinations: list[str], departure_time: \"HH:MM\") — every visiting order, shortest first",
-    "search_transport": "search_transport(kind: \"intercity\" | \"local\", origin: str | null, route_id: str | null) — tickets to Bandung, or local transport priced for a route (route_id required)",
+    "search_transport": "search_transport(kind: \"intercity\" | \"local\", origin: str | null, route_id: str | null, arrive_by: \"HH:MM\" | null) — tickets to Bandung (arrive_by keeps only tickets that arrive in time), or local transport priced for a route (route_id required)",
     "search_accommodations": "search_accommodations(max_price: int | null) — hotels, cheapest first",
     "book_transport": "book_transport(transport_id: str, route_id: str | null) — books a ticket (T..) or local transport (L.., for the route) (only after step 7 is approved)",
     "book_accommodation": "book_accommodation(accommodation_id: str, route_id: str) — books one room (only after step 7 is approved)",
+    "get_weather": "get_weather(date: str, area: str) — forecast for an area such as Lembang; lists the outdoor places there",
     "generate_report": "generate_report(route_id: str) — writes the final checklist from the real bookings",
     "ask_user": "ask_user(question: str, step: 3 | 5 | 7, route_id: str | null) — route_id is required at step 5",
     "final_answer": "final_answer(text: str) — ends the run",
@@ -224,14 +235,12 @@ def run_tool(action: str, args: dict | None, ctx: dict | None = None) -> dict:
         return result
     except ToolArgError as e:
         return {"error": str(e)}
-    except NotImplementedError:
-        return {"error": f"{action} is not available yet (final phase)"}
     except Exception as e:  # last resort: the loop must never crash because of one tool call
         return {"error": f"{action} failed: {type(e).__name__}: {e}"}
 
 
 def item_from(action: str, args: dict | None) -> tuple[str, str] | None:
-    """(item_type, item_id) for budget_check, or None if the action is not a booking we can price yet."""
+    """(item_type, item_id) for budget_check, or None if the action is not a priced booking."""
     args = args or {}
     if action == "book_accommodation":
         acc_id = str(args.get("accommodation_id", "")).strip().upper()
@@ -253,7 +262,8 @@ def check_budget(action: str, args: dict | None, route_id: str | None, budget: i
     """
     item = item_from(action, args)
     if item is None:
-        return {"ok": False, "error": f"cannot price {action} with {args}; use an id from the search results"}
+        ids = sorted(env.ACCOMMODATIONS) if action == "book_accommodation" else sorted({*env.INTERCITY, *env.LOCAL})
+        return {"ok": False, "error": f"cannot price {action} with {args}; valid ids: {ids}. Use one of them"}
     if not route_id or env.get_route(route_id) is None:
         return {"ok": False, "error": "no approved route from get_routes; approve a route at step 5 first"}
     return budget_check(item[0], item[1], route_id, budget)

@@ -24,18 +24,26 @@ import environment as env
 from agentic_ai.approval import Approval
 from agentic_ai.llm import assistant_msg, next_step, tool_msg
 from agentic_ai.prompts import SYSTEM_PROMPT
+from agentic_ai.request import latest_arrival, parse_request
 from agentic_ai.schema import AgentStep
-from agentic_ai.tools import check_budget, run_tool
-from common.budget import trip_total
-from common.llm_options import MODEL
+from agentic_ai.tools import check_budget, item_from, run_tool
+from common.budget import budget_check, trip_total
+from common.llm_options import MODEL, sampling_tag
 from common.report import generate_report
 from common.result import RunResult, save
 from common.scenarios import SCENARIOS
 from common.user import User
 
-MAX_STEPS = 20
+MAX_STEPS = 24         # the full flow (ticket, local transport, hotel, one fallback) needs more than 20
+MAX_NUDGES = 3        # how often the controller sends the LLM back to an unfinished booking
 KEEP_LAST_STEPS = 6   # steps kept in full when the history is trimmed
 BUDGET_RE = re.compile(r"Rp\s?([\d.,]+)", re.IGNORECASE)
+AFTER_REPEAT = {      # what the 7B model should do instead when it repeats a search
+    "search_destinations": "Use it: call ask_user with step=3 so the user can pick places.",
+    "get_routes": "Use it: call ask_user with step=5 and the route_id of the route you recommend.",
+    "search_transport": "Use it: go on with the next step of the plan (a different search, or ask_user step=7).",
+    "search_accommodations": "Use it: go on with the next step of the plan (ask_user step=7 when the plan is complete).",
+}
 SHOW_CHARS = 300      # how much of a tool result is printed in the trace
 
 
@@ -98,26 +106,32 @@ def budget_from(text: str, scenario: str) -> int | None:
 class Controller:
     """Decides whether the LLM's chosen action may run, runs it, and returns the observation."""
 
-    def __init__(self, scenario: str, budget: int | None, user: User, log: Trace, run_no: int):
+    def __init__(self, scenario: str, budget: int | None, user: User, log: Trace, run_no: int, text: str = ""):
         self.scenario, self.budget, self.user, self.log, self.run_no = scenario, budget, user, log, run_no
+        self.request = parse_request(text)     # origin, start and deadline, checked in code
         self.approval = Approval()
         self.last_call: tuple[str, str] | None = None
         self.report: dict | None = None
         self.tool_calls = 0
         self.refusals = 0
+        self.nudges = 0
 
     def act(self, step: AgentStep) -> dict:
         call = (step.action, json.dumps(step.args, sort_keys=True, ensure_ascii=False))
         if call == self.last_call and step.action != "ask_user":
             return self.refuse(f"repeated call: you just called {step.action} with the same args and "
-                               "the result is above. Choose a different action.")
+                               f"the result is above. {AFTER_REPEAT.get(step.action, 'Choose a different action.')}")
         self.last_call = call
 
         if step.action == "ask_user":
             return self.ask_user(step.args)
         if step.action.startswith("book_"):
             return self.book(step.action, step.args)
+        if step.action == "generate_report" and (hint := self.unfinished()):
+            return self.refuse(hint)
 
+        if step.action == "search_accommodations":   # the 7B model's own max_price arithmetic is often wrong;
+            step = AgentStep(thought=step.thought, action=step.action, args={})   # the guard checks the budget
         ctx = {"scenario": self.scenario, "budget": self.budget, "run_no": self.run_no,
                "route_id": self.approval.approved_route}
         result = run_tool(step.action, step.args, ctx)
@@ -164,8 +178,95 @@ class Controller:
         if not check["ok"]:
             return self.refuse(f"over budget: committed Rp{check['committed']:,} + item Rp{check['item_cost']:,} "
                                f"= Rp{check['total_after']:,} > budget Rp{self.budget:,}")
+        item = item_from(action, args)
+        problem = self.plan_problem(item, route_id)
+        if problem:
+            return self.refuse(problem)
+        if item and item[0] != "hotel" and not self.hotel_booked() and \
+                check["total_after"] + self.cheapest_hotel() > self.budget:
+            return self.refuse("after this booking no hotel would fit the budget (cheapest hotel "
+                               f"Rp{self.cheapest_hotel():,}). Do not book. Tell the user with final_answer "
+                               "and suggest a cheaper plan.")
         self.tool_calls += 1
-        return run_tool(action, args)
+        result = run_tool(action, args)
+        if result.get("status") == "failed":
+            result = {**result, "next": self.fallback(item)}
+        return result
+
+    def unfinished(self) -> str | None:
+        """After step 7 was approved: what still has to be booked, or None (done, or out of nudges).
+
+        The 7B model likes to write the report with half of the plan booked. The controller sends
+        it back at most MAX_NUDGES times, so a plan that really cannot be finished still ends.
+        """
+        if not self.approval.final_approved or self.nudges >= MAX_NUDGES:
+            return None
+        confirmed = {b["type"] for b in env.snapshot()["bookings"] if b["status"] == "confirmed"}
+        if self.request["origin"] and "intercity" not in confirmed:
+            route = env.get_route(self.approval.approved_route)
+            limit = latest_arrival(self.request, route["duration_h"] if route else None)
+            hint = "the ticket to Bandung is not booked yet: " + (
+                f"search_transport (kind intercity, arrive_by {limit}) and book_transport" if limit
+                else "search_transport (kind intercity) and book_transport")
+        elif self.request["origin"] and "local" not in confirmed:
+            hint = "the local transport is not booked yet: book_transport (L01) with the route_id"
+        elif "hotel" not in confirmed:
+            hint = "no hotel is booked yet: book_accommodation (the cheapest first)"
+        else:
+            return None
+        self.nudges += 1
+        return f"not finished: {hint}. Book it, or stop with final_answer only if nothing can be booked"
+
+    def plan_problem(self, item: tuple[str, str] | None, route_id: str) -> str | None:
+        """Facts of the request the plan must respect: a ticket for someone from another city, and
+        a ticket that arrives early enough for the start time and the finish deadline."""
+        if not item:
+            return None
+        confirmed = [b for b in env.snapshot()["bookings"] if b["status"] == "confirmed"]
+        if item[0] in ("hotel", "local") and self.request["origin"] and not any(b["type"] == "intercity" for b in confirmed):
+            return (f"the user lives in {self.request['origin']}: book the ticket to Bandung first "
+                    "(search_transport kind intercity, then book_transport), then the local transport")
+        if item[0] == "intercity":
+            route = env.get_route(route_id)
+            limit = latest_arrival(self.request, route["duration_h"] if route else None)
+            arrive = env.INTERCITY[item[1]]["arrive"]
+            if limit and arrive > limit:
+                return (f"ticket {item[1]} arrives {arrive}, too late: the tour has to start by {limit} "
+                        f"(start time {self.request['start']}, finish deadline {self.request['deadline']}). "
+                        f"Book a ticket that arrives by {limit}: search_transport with arrive_by {limit}")
+        return None
+
+    @staticmethod
+    def hotel_booked() -> bool:
+        """True once a hotel is confirmed."""
+        return any(b["type"] == "hotel" and b["status"] == "confirmed" for b in env.snapshot()["bookings"])
+
+    @staticmethod
+    def cheapest_hotel() -> int:
+        """Price of the cheapest hotel (what a plan must still be able to pay for)."""
+        return min(a["price"] for a in env.ACCOMMODATIONS.values())
+
+    def next_ticket(self) -> str:
+        """After a sold-out ticket: the cheapest other ticket that arrives in time and fits the budget."""
+        route_id = self.approval.approved_route
+        route = env.get_route(route_id)
+        limit = latest_arrival(self.request, route["duration_h"] if route else None)
+        failed = {b["item_id"] for b in env.snapshot()["bookings"] if b["status"] == "failed"}
+        for t in env.search_transport("intercity", self.request["origin"]):   # cheapest first
+            if t["id"] not in failed and (limit is None or t["arrive"] <= limit) \
+                    and budget_check("intercity", t["id"], route_id, self.budget)["ok"]:
+                return f"ticket sold out: book {t['id']} next (arrives {t['arrive']}, Rp{t['price']:,})"
+        return "ticket sold out and no other ticket arrives in time within the budget: stop and report with final_answer"
+
+    def fallback(self, item: tuple[str, str] | None) -> str:
+        """What to do after a failed booking, so the LLM does not have to search again."""
+        if item and item[0] == "intercity":
+            return self.next_ticket()
+        failed = {b["item_id"] for b in env.snapshot()["bookings"] if b["status"] == "failed"}
+        left = [a for a in sorted(env.ACCOMMODATIONS, key=lambda k: env.ACCOMMODATIONS[k]["price"])
+                if a not in failed and budget_check("hotel", a, self.approval.approved_route, self.budget)["ok"]]
+        return (f"hotel failed: book {left[0]} next (the guard still checks the budget)" if left
+                else "no other hotel is left: stop and report with final_answer")
 
     def refuse(self, reason: str) -> dict:
         self.refusals += 1
@@ -186,8 +287,8 @@ def run(scenario: str, run_no: int = 1, *, interactive: bool = False, text: str 
     t0 = time.perf_counter()
     text = text or SCENARIOS[scenario]["input"]
     budget = budget_from(text, scenario)
-    ctl = Controller(scenario, budget, user, log, run_no)
-    result = RunResult(version="C", scenario=scenario, run=run_no, model=MODEL, input=text)
+    ctl = Controller(scenario, budget, user, log, run_no, text)
+    result = RunResult(version="C", scenario=scenario, run=run_no, variant=sampling_tag(), model=MODEL, input=text)
 
     history = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": text}]
     log("Observe", f"request: {text}")
@@ -221,6 +322,9 @@ def run(scenario: str, run_no: int = 1, *, interactive: bool = False, text: str 
         if ctl.report is not None and step.action != "final_answer":
             ended_by = "report already written; run ended by the controller"
             break
+        if step.action == "final_answer" and (hint := ctl.unfinished()):
+            history += [assistant_msg(step), tool_msg(ctl.refuse(hint))]
+            continue
         if step.action == "final_answer":
             final_text = str(step.args.get("text", "")).strip()
             ended_by = "final_answer"
@@ -247,7 +351,8 @@ def run(scenario: str, run_no: int = 1, *, interactive: bool = False, text: str 
     result.total_cost = trip_total(route_id) if route_id else None
     result.within_budget = (result.total_cost is not None and budget is not None
                             and result.total_cost <= budget)
-    result.all_booked = any(b["status"] == "confirmed" for b in bookings)   # progress: the hotel
+    needed = {"intercity", "local", "hotel"} if SCENARIOS[scenario].get("origin") else {"hotel"}
+    result.all_booked = needed <= {b["type"] for b in bookings if b["status"] == "confirmed"}
     result.report_file = ctl.report["path"]
     result.tool_calls = ctl.tool_calls
     result.llm_calls = llm_calls

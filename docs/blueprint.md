@@ -5,7 +5,7 @@
 
 Dec 14, 2026 · @galuh
 
-Blueprint ini acuan kerja bersama untuk progress Dec 18, 2026 dan presentasi final Jan 4, 2027. Kalau ada yang berbeda dengan PRD, blueprint ini yang berlaku.
+Blueprint ini acuan kerja bersama untuk progress Dec 18, 2026 dan presentasi final 25 Des 2026 (dimajukan dari 4 Jan 2027). Kalau ada yang berbeda dengan PRD, blueprint ini yang berlaku.
 
 ## Keputusan yang sudah disepakati
 
@@ -67,23 +67,23 @@ Perbedaan utama terlihat di langkah 5 dan 8. Version A hanya bisa mengulang deng
 
 ```mermaid
 gantt
-  title Usulan jadwal: progress 18 Des, final 4 Jan
+  title Jadwal: progress 18 Des, final 25 Des (dimajukan dari 4 Jan)
   dateFormat YYYY-MM-DD
   axisFormat %d %b
   section Progress
   Langkah 4-9 (progress)        :2026-12-14, 2026-12-18
   Presentasi progress           :milestone, 2026-12-18, 0d
   section Final
-  Peta OSM + transport          :2026-12-19, 2026-12-24
-  Langkah 1-3 + destinasi       :2026-12-21, 2026-12-27
-  Eksperimen S1-S12             :2026-12-26, 2026-12-31
-  P1 cuaca, kalender, email     :2026-12-27, 2026-12-31
-  Laporan + dokumen tugas       :2026-12-28, 2027-01-03
-  Video                         :2027-01-02, 2027-01-04
-  Presentasi final              :milestone, 2027-01-04, 0d
+  Data transport + hotel (simulasi) :done, 2026-12-19, 2026-12-21
+  Skenario S1-S12, Version A/B/C final :active, 2026-12-21, 2026-12-22
+  Eksperimen S1-S12 + uji variasi   :2026-12-22, 2026-12-24
+  P1 cuaca, kalender, email         :2026-12-21, 2026-12-22
+  Laporan + dokumen tugas + README  :2026-12-23, 2026-12-24
+  Video                             :2026-12-24, 2026-12-25
+  Presentasi final                  :milestone, 2026-12-25, 0d
 ```
 
-Tanggal di timeline ini usulan dan bisa digeser bersama. Tanggal 25 Desember dan 1 Januari adalah hari libur, jadi rencanakan pekerjaan di sekitar dua tanggal itu.
+Presentasi final dimajukan ke 25 Desember 2026, jadi semua target setelah 24 Desember di issue ikut dimajukan. Peta OSM (#7, #10) tidak lagi di jalur kritis: data simulasi dipakai untuk final dan OSM hanya dikerjakan kalau waktu cukup.
 
 ## Struktur repo dan alur Git
 
@@ -479,7 +479,7 @@ Untuk progress, cukup tunjukkan bahwa ketiga versi sudah jalan di S1 dengan data
 - [ ] Version C menjalankan langkah 4–9 di S1: minta persetujuan di langkah 5 dan 7, H1 gagal, H2 terkonfirmasi, laporan checklist lengkap (atau jejak sejauh yang sudah jalan)
 - [ ] Slide progress: masalah, alur 9 langkah, arsitektur tiga versi, demo S1, rencana menuju final (langkah 1–3, peta OSM, tiket ke Bandung, skenario S2–S12)
 
-**Final (4 Januari)**
+**Final (25 Desember)**
 
 - [ ] Alur 9 langkah lengkap di ketiga versi, termasuk langkah 1–3
 - [ ] Graf jalan OSM, `hotels.json`, `destinations.json`, dan `transport.json` dipakai Version A dan C

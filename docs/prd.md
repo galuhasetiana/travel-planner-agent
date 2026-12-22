@@ -346,18 +346,15 @@ Template dosen menyarankan lima peran, sedangkan tim ini tiga orang, jadi lima p
 | 2 | LLM Developer + Experimenter | Version B, `common/` (skenario, jawaban user, laporan, format output), `run_experiment.py`, bagian 5 dan 8 laporan |
 | 3 | Agentic AI Developer | Version C, izin user, budget guard (memakai common/budget.py dari paket 1), uji S3 (test\_guard.py) dan test\_approval.py, P1 cuaca |
 
-**Jadwal** (presentasi progress Jumat, 18 Desember; presentasi final 4 Januari)
+**Jadwal** (presentasi progress Jumat, 18 Desember; presentasi final 25 Desember)
 
 1. 14–17 Desember: `environment.py`, `common/user.py`, `common/report.py`, `common/budget.py`, dan langkah 4–9 di ketiga versi.
 2. 18 Desember: presentasi progress.
-3. 19–23 Desember: data OSM, tiket ke Bandung, dan transport lokal.
-4. 21–26 Desember: langkah 1–3 dan data destinasi di ketiga versi.
-5. 26–30 Desember: eksperimen S1–S12; P1 (cuaca, kalender, email) kalau waktunya cukup.
-6. 28 Desember – 2 Januari: laporan, README, dan pembaruan dokumen tugas.
-7. 2–3 Januari: rekam video.
-8. 4 Januari: presentasi final.
-
-Tanggal 25 Desember dan 1 Januari adalah hari libur.
+3. 19–21 Desember: data simulasi (hotel, destinasi, transport), tiket ke Bandung, dan transport lokal.
+4. 21–22 Desember: skenario S1–S12, langkah 1–3, dan booking tiket di ketiga versi; P1 (cuaca, kalender, email).
+5. 22–24 Desember: eksperimen S1–S12 dan uji variasi.
+6. 23–24 Desember: laporan, README, pembaruan dokumen tugas, dan rekam video.
+7. 25 Desember: presentasi final (dimajukan dari 4 Januari).
 
 ## Risiko dan mitigasi
 
