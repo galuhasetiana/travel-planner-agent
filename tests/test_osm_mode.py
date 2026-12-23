@@ -141,8 +141,18 @@ def load_check_script():
     return module
 
 
-def test_check_scenarios_flags_s9_on_short_roads(osm, capsys):
+def test_check_scenarios_flags_s9_on_short_roads(osm, capsys, monkeypatch):
     """With the made-up short roads, 15:30 no longer separates T01 from T02: the check must fail."""
+    import common.scenarios as scenarios
+    monkeypatch.setitem(scenarios.SCENARIOS["S9"], "deadline", "15:30")   # the simulated deadline
     assert load_check_script().main() == 1
     out = capsys.readouterr().out
     assert "[FAIL] S9 the cheapest ticket (T01) misses the deadline" in out and "suggested deadline" in out
+
+
+@pytest.mark.skipif(not REAL.exists(), reason="data/osm/matrix.json not built yet")
+def test_scenarios_hold_on_the_real_osm_roads(capsys):
+    """Gate 3 on the real data (only in osm mode, where common.scenarios uses the OSM deadline)."""
+    if env.DATA_SOURCE != "osm":
+        pytest.skip("run with DATA_SOURCE=osm")
+    assert load_check_script().main() == 0, capsys.readouterr().out

@@ -35,6 +35,9 @@ GRAPH_FILE = OSM_DIR / "bandung_drive.graphml"
 
 TRAFFIC_FACTOR = 1.5     # OSM speeds are free-flow speeds; Bandung traffic is slower (assumption)
 MAX_SNAP_M = 1_000       # a place more than 1 km from the nearest road node counts as outside
+# Places whose point is off the road network on purpose, with the walk from the road end they may have:
+# the Tangkuban Perahu point lies on the crater rim, past the car park. snap_m in matrix.json shows it.
+SNAP_LIMIT_M = {"Tangkuban Perahu": 3_000}
 MAX_RADIUS_M = 25_000    # largest download radius; places further out are left out (Kawah Putih)
 MARGIN_M = 3_000         # extra radius around the furthest place that is kept
 
@@ -51,7 +54,10 @@ QUERIES = {
     "Trans Studio Bandung": ["Trans Studio Bandung, Indonesia"],
     "Saung Angklung Udjo": ["Saung Angklung Udjo, Bandung, Indonesia"],
     "Taman Hutan Raya Djuanda": ["Taman Hutan Raya Ir. H. Djuanda, Bandung, Indonesia",
-                                 "Taman Hutan Raya Djuanda, Indonesia"],
+                                 "Taman Hutan Raya Djuanda, Indonesia",
+                                 "Tahura Ir. H. Djuanda, Indonesia", "Tahura Djuanda, Bandung, Indonesia",
+                                 "Taman Hutan Raya Ir. H. Juanda, Indonesia", "Taman Hutan Raya Juanda, Indonesia",
+                                 "Tahura Juanda, Bandung, Indonesia", "Goa Belanda, Bandung, Indonesia"],
     "Kawah Putih": ["Kawah Putih, Ciwidey, Indonesia", "Kawah Putih, Indonesia"],
     "Cihampelas Walk": ["Cihampelas Walk, Bandung, Indonesia"],
 }
@@ -153,7 +159,7 @@ def build_matrix(nx, G, places: dict, outside: list[str]) -> dict:
         if name in outside:
             continue
         node, snap = nearest_node(G, p["lat"], p["lon"])
-        if snap > MAX_SNAP_M:
+        if snap > SNAP_LIMIT_M.get(name, MAX_SNAP_M):
             print(f"  {name}: nearest road node is {snap:.0f} m away -> left out")
             outside.append(name)
             continue
