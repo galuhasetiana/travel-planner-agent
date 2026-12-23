@@ -57,10 +57,12 @@ def _places(value) -> list[str]:
                 name = env.LOCATION_ALIASES[match[0]]
         if name is None:
             unknown.append(str(raw).strip())
+        elif not env.is_available(name):                   # osm mode: outside the map area
+            unknown.append(f"{name} (outside the map area)")
         elif name not in names:
             names.append(name)
     if unknown:
-        known = ", ".join(d["name"] for d in env.DESTINATIONS.values())
+        known = ", ".join(d["name"] for d in env.DESTINATIONS.values() if env.is_available(d["name"]))
         raise ToolArgError(f"unknown destination(s) {unknown}. Use names from search_destinations: {known}")
     return names
 
