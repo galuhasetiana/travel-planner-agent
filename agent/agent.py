@@ -37,10 +37,9 @@ from common.budget import budget_check, committed_cost, trip_total
 from common.report import generate_report
 from common.result import RunResult, save
 from common.scenarios import SCENARIOS, is_affirmative
+from common.text_rules import find_budget, first_time, remove_budget
 from common.user import User
 
-TIME_RE = re.compile(r"\b(\d{1,2})[:.](\d{2})\b")
-BUDGET_RE = re.compile(r"Rp\s?([\d.,]+)", re.IGNORECASE)
 
 NUMBER_RE = re.compile(r"\b(\d{1,2})\b")
 FUZZ_THRESHOLD = 85
@@ -92,11 +91,9 @@ def find_all(aliases: dict[str, str], text: str) -> list[str]:
 
 def perceive(text: str) -> dict:
     """Step 1 perception: places, style, origin, departure time and budget from free text."""
-    budget_m = BUDGET_RE.search(text)
-    budget = int(re.sub(r"[.,]", "", budget_m.group(1))) if budget_m else None
-    rest = BUDGET_RE.sub(" ", text)  # remove the budget so "500.000" is not read as a time
-    time_m = TIME_RE.search(rest)
-    departure = f"{int(time_m.group(1)):02d}:{time_m.group(2)}" if time_m else None
+    budget, _ = find_budget(text)          # Rp800.000, 1 juta, 700rb, ... (common/text_rules.py)
+    rest = remove_budget(text)             # remove the budget so "500.000" is not read as a time
+    departure = first_time(rest)           # 09:00, jam 9, setengah 9, 2 siang, ... (first one found)
     origins = find_all(CITY_ALIASES, rest)
     return {
         "destinations": find_all(env.LOCATION_ALIASES, rest),

@@ -4,6 +4,7 @@ Owner: package 3.
 
 Contract used by agentic_app.py:
   next_step(messages) -> (AgentStep | None, error | None, usage)
+  ask_json(messages, model_cls) -> (model | None, error | None, usage)   (request facts, request.py)
   assistant_msg(step) -> message dict for the history
   tool_msg(result)    -> message dict for the history
 
@@ -15,7 +16,7 @@ type come back as an error text, which the loop sends to the LLM as an observati
 import json
 
 import ollama
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from agentic_ai.schema import ACTIONS, AgentStep
 from common.llm_options import HOST, MODEL, context_usage, options
@@ -52,6 +53,18 @@ def next_step(messages: list[dict]) -> tuple[AgentStep | None, str | None, dict]
         return AgentStep.model_validate_json(reply.message.content), None, usage
     except ValidationError as e:
         return None, describe_error(e), usage
+
+
+def ask_json(messages: list[dict], model_cls: type[BaseModel]) -> tuple[BaseModel | None, str | None, dict]:
+    """One LLM call whose reply must follow model_cls (used to read the request's facts)."""
+    reply = client.chat(model=MODEL, messages=messages, format=model_cls.model_json_schema(), options=options(),
+                        **extra_args())
+    usage = context_usage(reply)
+    try:
+        return model_cls.model_validate_json(reply.message.content), None, usage
+    except ValidationError as e:
+        problems = "; ".join(f"{'.'.join(str(p) for p in x['loc']) or 'reply'}: {x['msg']}" for x in e.errors())
+        return None, f"invalid reply ({problems})", usage
 
 
 def assistant_msg(step: AgentStep) -> dict:

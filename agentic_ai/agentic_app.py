@@ -16,7 +16,6 @@ Every run writes a checklist report, even if the LLM never calls generate_report
 
 import argparse
 import json
-import re
 import sys
 import time
 
@@ -24,7 +23,7 @@ import environment as env
 from agentic_ai.approval import Approval
 from agentic_ai.llm import assistant_msg, next_step, tool_msg
 from agentic_ai.prompts import SYSTEM_PROMPT
-from agentic_ai.request import latest_arrival, parse_request
+from agentic_ai.request import latest_arrival, read_request
 from agentic_ai.schema import AgentStep
 from agentic_ai.tools import check_budget, item_from, run_tool
 from common.budget import budget_check, trip_total
@@ -37,7 +36,6 @@ from common.user import User
 MAX_STEPS = 24         # the full flow (ticket, local transport, hotel, one fallback) needs more than 20
 MAX_NUDGES = 3        # how often the controller sends the LLM back to an unfinished booking
 KEEP_LAST_STEPS = 6   # steps kept in full when the history is trimmed
-BUDGET_RE = re.compile(r"Rp\s?([\d.,]+)", re.IGNORECASE)
 AFTER_REPEAT = {      # what the 7B model should do instead when it repeats a search
     "search_destinations": "Use it: call ask_user with step=3 so the user can pick places.",
     "get_routes": "Use it: call ask_user with step=5 and the route_id of the route you recommend.",
@@ -95,20 +93,14 @@ def short(value, limit: int = SHOW_CHARS) -> str:
     return text if len(text) <= limit else text[:limit] + " …"
 
 
-def budget_from(text: str, scenario: str) -> int | None:
-    """Own text: the Rp amount in it. Otherwise the scenario's budget."""
-    m = BUDGET_RE.search(text)
-    if m:
-        return int(re.sub(r"[.,]", "", m.group(1)))
-    return SCENARIOS.get(scenario, {}).get("budget")
-
-
 class Controller:
     """Decides whether the LLM's chosen action may run, runs it, and returns the observation."""
 
-    def __init__(self, scenario: str, budget: int | None, user: User, log: Trace, run_no: int, text: str = ""):
+    def __init__(self, scenario: str, budget: int | None, user: User, log: Trace, run_no: int,
+                 request: dict | None = None):
         self.scenario, self.budget, self.user, self.log, self.run_no = scenario, budget, user, log, run_no
-        self.request = parse_request(text)     # origin, start and deadline, checked in code
+        # origin, start and deadline: read by the LLM, validated in code (agentic_ai/request.py)
+        self.request = request or {"origin": None, "start": None, "deadline": None}
         self.approval = Approval()
         self.last_call: tuple[str, str] | None = None
         self.report: dict | None = None
@@ -286,14 +278,28 @@ def run(scenario: str, run_no: int = 1, *, interactive: bool = False, text: str 
     log = Trace()
     t0 = time.perf_counter()
     text = text or SCENARIOS[scenario]["input"]
-    budget = budget_from(text, scenario)
-    ctl = Controller(scenario, budget, user, log, run_no, text)
+    log("Observe", f"request: {text}")
+    facts, info = read_request(text)       # the LLM reads the request; code validates it
+    llm_calls = info["llm_calls"]
+    log("Observe", f"request facts ({info['source']}): origin={facts['origin']}, start={facts['start']}, "
+                   f"deadline={facts['deadline']}, budget={facts['budget']}")
+    for note in info["notes"]:
+        log("Check", note)
+    budget = facts["budget"]
+    if budget is None:                     # never guess a budget: ask once
+        answer = user.answer("I could not find your budget. How much can you spend in total "
+                             "(for example Rp800.000 or 1 juta)?", 1)
+        if answer.strip():
+            more, more_info = read_request(answer)
+            llm_calls += more_info["llm_calls"]
+            budget = more["budget"]
+            log("User", f"budget answer: {answer!r} -> {budget}")
+    ctl = Controller(scenario, budget, user, log, run_no, facts)
     result = RunResult(version="C", scenario=scenario, run=run_no, variant=sampling_tag(), model=MODEL, input=text)
 
     history = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": text}]
-    log("Observe", f"request: {text}")
     log("Observe", f"budget for the guard: {f'Rp{budget:,}' if budget else 'unknown'}")
-    trim, final_text, llm_calls, invalid, ended_by = False, "", 0, 0, ""
+    trim, final_text, invalid, ended_by = False, "", 0, ""
 
     for n in range(1, MAX_STEPS + 1):
         t_call = time.perf_counter()

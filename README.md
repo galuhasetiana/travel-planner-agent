@@ -6,9 +6,9 @@ The same travel-planning problem is solved three ways so the differences can be 
 
 | Version | Folder | How it decides | Touches the environment? |
 | --- | --- | --- | --- |
-| A — Classical agent | `agent/` | Fixed rules + Dijkstra (NetworkX), regex + RapidFuzz for input | Yes, in a fixed order |
+| A — Classical agent | `agent/` | Fixed rules + Dijkstra (NetworkX), regex + RapidFuzz for input (`common/text_rules.py`) | Yes, in a fixed order |
 | B — LLM-only | `llm/` | Qwen via Ollama (`ollama` library), multi-turn chat, no tools | No |
-| C — Agentic AI | `agentic_ai/` | Qwen chooses the next tool in an observe → decide → act loop | Yes, order chosen by the LLM |
+| C — Agentic AI | `agentic_ai/` | Qwen reads the request (validated in code) and chooses the next tool in an observe → decide → act loop | Yes, order chosen by the LLM |
 
 All three run the same 9-step flow:
 
@@ -56,6 +56,13 @@ python run_experiment.py --main --versions B,C --skip-done
 python run_experiment.py --main --scenarios S12 --versions A,B,C --p1   # S12: Version C gets get_weather
 python run_experiment.py --variability                 # S1, S10, S11 x B, C, temperature 0.7, seeds 1-3
 pytest                                                 # unit tests
+```
+
+**Your own request** (`--text "..."`, or type it with `--interactive`): the scenario then only sets the world (which rooms and seats are free). Version C lets the LLM read origin, start time, finish deadline and budget, so everyday wording works ("dari Jakarta, jam setengah 9, dana 700rb"); code validates the values, fills a gap from the fixed patterns in `common/text_rules.py`, notes any disagreement as `[Check]` in the trace, and asks for the budget if there is none (it never takes the scenario's). Version A only has those fixed patterns: `Rp800.000`, `1 juta`, `700rb`, `750k`, `09:00`, `jam 9`, `setengah 9`, `jam 2 siang`, `9am`; anything else (e.g. "habis subuh") is not understood and Rule 0 stops.
+
+```bash
+python -m agent.agent --scenario S5 --text "dari Jakarta, suka alam, jam setengah 9, dana 700rb"
+python -m agentic_ai.agentic_app --scenario S1 --interactive --text "dari jkt, mau wisata alam, mulai jam 9 pagi, budget 1 juta"
 ```
 
 Every run writes `outputs/<scenario>_<version>_<run>.json` (result), `.txt` (trace), `_report.md` (checklist), `.ics` (calendar) and `_email.txt` (email, never sent). `run_experiment.py` adds one row per run to `outputs/summary.csv`. One Version C run takes about 4-8 minutes on a CPU-only laptop, so the full matrix needs a few hours; `--skip-done` resumes an interrupted batch. Laptop, model, temperature and seed of the reported results are listed in `docs/results/final/README.md`.
