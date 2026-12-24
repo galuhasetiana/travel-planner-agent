@@ -1,7 +1,7 @@
 {
   "_note": "Road distances between destinations from OpenStreetMap, built by scripts/build_osm_data.py. km = mean of both directions; hours = free-flow travel time x traffic_factor. Data (c) OpenStreetMap contributors, ODbL.",
   "meta": {
-    "built": "2026-12-23T19:03:01+00:00",
+    "built": "2026-12-24T10:39:16+00:00",
     "osmnx": "2.1.2",
     "centre": [
       -6.8618,
