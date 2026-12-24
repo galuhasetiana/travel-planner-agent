@@ -35,9 +35,11 @@ GRAPH_FILE = OSM_DIR / "bandung_drive.graphml"
 
 TRAFFIC_FACTOR = 1.5     # OSM speeds are free-flow speeds; Bandung traffic is slower (assumption)
 MAX_SNAP_M = 1_000       # a place more than 1 km from the nearest road node counts as outside
-# Places whose point is off the road network on purpose, with the walk from the road end they may have:
-# the Tangkuban Perahu point lies on the crater rim, past the car park. snap_m in matrix.json shows it.
-SNAP_LIMIT_M = {"Tangkuban Perahu": 3_000}
+# Places whose point is off the drivable network on purpose, with the larger snap distance they may have.
+# Tangkuban Perahu: the road from the park gate up to the crater is not in OSM's "drive" network
+# (restricted access), so the point snaps to the Bandung-Subang road about 3 km away. The road
+# distance therefore ends at that road; snap_m in matrix.json records the gap.
+SNAP_LIMIT_M = {"Tangkuban Perahu": 3_500}
 MAX_RADIUS_M = 25_000    # largest download radius; places further out are left out (Kawah Putih)
 MARGIN_M = 3_000         # extra radius around the furthest place that is kept
 
