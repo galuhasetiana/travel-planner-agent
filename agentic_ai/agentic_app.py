@@ -36,12 +36,6 @@ from common.user import User
 MAX_STEPS = 24         # the full flow (ticket, local transport, hotel, one fallback) needs more than 20
 MAX_NUDGES = 3        # how often the controller sends the LLM back to an unfinished booking
 KEEP_LAST_STEPS = 6   # steps kept in full when the history is trimmed
-AFTER_REPEAT = {      # what the 7B model should do instead when it repeats a search
-    "search_destinations": "Use it: call ask_user with step=3 so the user can pick places.",
-    "get_routes": "Use it: call ask_user with step=5 and the route_id of the route you recommend.",
-    "search_transport": "Use it: go on with the next step of the plan (a different search, or ask_user step=7).",
-    "search_accommodations": "Use it: go on with the next step of the plan (ask_user step=7 when the plan is complete).",
-}
 SHOW_CHARS = 300      # how much of a tool result is printed in the trace
 
 
@@ -107,12 +101,14 @@ class Controller:
         self.tool_calls = 0
         self.refusals = 0
         self.nudges = 0
+        self.searched: set[str] = set()          # "local" / "hotel": final-plan searches since step 5
+        self.route_rejected: str | None = None   # the user's answer when step 5 was not a yes
 
     def act(self, step: AgentStep) -> dict:
         call = (step.action, json.dumps(step.args, sort_keys=True, ensure_ascii=False))
         if call == self.last_call and step.action != "ask_user":
             return self.refuse(f"repeated call: you just called {step.action} with the same args and "
-                               f"the result is above. {AFTER_REPEAT.get(step.action, 'Choose a different action.')}")
+                               f"the result is above. {self.next_hint(step.action)}")
         self.last_call = call
 
         if step.action == "ask_user":
@@ -130,7 +126,12 @@ class Controller:
         self.tool_calls += 1
         if "error" not in result:
             self.approval.observe(step.action)
+            if step.action == "search_accommodations":
+                self.searched.add("hotel")
+            if step.action == "search_transport" and step.args.get("kind") == "local":
+                self.searched.add("local")
             if step.action == "get_routes":
+                self.route_rejected = None
                 self.approval.chosen_destinations = result["items"][0]["stops"]
             if step.action == "generate_report":
                 self.report = result
@@ -146,8 +147,16 @@ class Controller:
         if step not in (3, 5, 7):
             return self.refuse("ask_user needs step 3, 5 or 7")
         if step == 5 and env.get_route(str(args.get("route_id"))) is None:
-            return self.refuse("ask_user at step 5 needs the route_id of a route from get_routes")
+            return self.refuse(f"ask_user at step 5 needs the route_id of a route from get_routes, not "
+                               f"{args.get('route_id')!r}. {self.next_hint()}")
+        if step == 3 and self.same_answer_twice():
+            return self.refuse(f"the user already answered this twice: {self.user.log[-1]['answer']!r}. Do not ask "
+                               "again: call get_routes with only the places that are in the database, and say in the "
+                               "step 5 question which place is not available")
         result = self.approval.ask(args, self.user)
+        if step == 5 and "answer" in result:
+            self.searched.clear()
+            self.route_rejected = None if self.approval.approved_route == args["route_id"] else result["answer"]
         if "answer" in result:
             self.log("User", f"step {step}: {args.get('question', '')} -> {result['answer']!r}")
         else:
@@ -185,29 +194,60 @@ class Controller:
             result = {**result, "next": self.fallback(item)}
         return result
 
+    def same_answer_twice(self) -> bool:
+        """True if the last two questions were step 3 and got the same answer (asking again is no use)."""
+        last = [(turn["step"], turn["answer"]) for turn in self.user.log[-2:]]
+        return len(last) == 2 and last[0] == last[1] and last[0][0] == 3
+
+    def next_hint(self, repeated: str = "") -> str:
+        """The next step of the plan, read from the state. Only sent when an action is refused.
+
+        repeated is the action the LLM just repeated ("" if it was refused for another reason).
+        """
+        if self.approval.final_approved:
+            missing = self.missing_booking()
+            return f"Next: {missing}." if missing else "Nothing else can be booked: end with final_answer."
+        if self.approval.approved_route:
+            if "local" not in self.searched:
+                return ("Next: call search_transport with kind local and route_id "
+                        f"{self.approval.approved_route}.")
+            if "hotel" not in self.searched:
+                return "Next: call search_accommodations."
+            return "Next: call ask_user with step=7 to ask whether to book this plan."
+        if self.route_rejected is not None:
+            return f"The user did not approve the route ({self.route_rejected!r}): call get_routes for a new plan."
+        if env.LAST_ROUTES:                      # sorted shortest first
+            return f"Next: call ask_user with step=5 and route_id {next(iter(env.LAST_ROUTES))} (copy the id exactly)."
+        if repeated == "search_destinations":
+            return "Next: call ask_user with step=3 so the user can pick places."
+        return "Next: call get_routes with the places the user picked."
+
+    def missing_booking(self) -> str | None:
+        """What still has to be booked for a complete plan, or None (complete, or nothing left that fits)."""
+        confirmed = {b["type"] for b in env.snapshot()["bookings"] if b["status"] == "confirmed"}
+        if self.request["origin"] and "intercity" not in confirmed:
+            ticket = self.next_ticket()
+            return f"the ticket to Bandung is not booked yet: book_transport {ticket['id']}" if ticket else None
+        if self.request["origin"] and "local" not in confirmed:
+            return "the local transport is not booked yet: book_transport L01 with the route_id"
+        if "hotel" not in confirmed:
+            hotel = self.next_hotel()
+            return f"no hotel is booked yet: book_accommodation {hotel}" if hotel else None
+        return None
+
     def unfinished(self) -> str | None:
-        """After step 7 was approved: what still has to be booked, or None (done, or out of nudges).
+        """After step 7 was approved: why the run may not end yet, or None (done, or out of nudges).
 
         The 7B model likes to write the report with half of the plan booked. The controller sends
         it back at most MAX_NUDGES times, so a plan that really cannot be finished still ends.
         """
         if not self.approval.final_approved or self.nudges >= MAX_NUDGES:
             return None
-        confirmed = {b["type"] for b in env.snapshot()["bookings"] if b["status"] == "confirmed"}
-        if self.request["origin"] and "intercity" not in confirmed:
-            route = env.get_route(self.approval.approved_route)
-            limit = latest_arrival(self.request, route["duration_h"] if route else None)
-            hint = "the ticket to Bandung is not booked yet: " + (
-                f"search_transport (kind intercity, arrive_by {limit}) and book_transport" if limit
-                else "search_transport (kind intercity) and book_transport")
-        elif self.request["origin"] and "local" not in confirmed:
-            hint = "the local transport is not booked yet: book_transport (L01) with the route_id"
-        elif "hotel" not in confirmed:
-            hint = "no hotel is booked yet: book_accommodation (the cheapest first)"
-        else:
+        missing = self.missing_booking()
+        if missing is None:
             return None
         self.nudges += 1
-        return f"not finished: {hint}. Book it, or stop with final_answer only if nothing can be booked"
+        return f"not finished: {missing}. Book it, or stop with final_answer only if nothing can be booked"
 
     def plan_problem(self, item: tuple[str, str] | None, route_id: str) -> str | None:
         """Facts of the request the plan must respect: a ticket for someone from another city, and
@@ -238,26 +278,39 @@ class Controller:
         """Price of the cheapest hotel (what a plan must still be able to pay for)."""
         return min(a["price"] for a in env.ACCOMMODATIONS.values())
 
-    def next_ticket(self) -> str:
-        """After a sold-out ticket: the cheapest other ticket that arrives in time and fits the budget."""
+    @staticmethod
+    def failed_items() -> set[str]:
+        """Ids that were already tried and are sold out or full."""
+        return {b["item_id"] for b in env.snapshot()["bookings"] if b["status"] == "failed"}
+
+    def next_ticket(self) -> dict | None:
+        """The cheapest untried ticket that arrives in time and leaves money for the cheapest hotel."""
         route_id = self.approval.approved_route
         route = env.get_route(route_id)
         limit = latest_arrival(self.request, route["duration_h"] if route else None)
-        failed = {b["item_id"] for b in env.snapshot()["bookings"] if b["status"] == "failed"}
         for t in env.search_transport("intercity", self.request["origin"]):   # cheapest first
-            if t["id"] not in failed and (limit is None or t["arrive"] <= limit) \
-                    and budget_check("intercity", t["id"], route_id, self.budget)["ok"]:
-                return f"ticket sold out: book {t['id']} next (arrives {t['arrive']}, Rp{t['price']:,})"
-        return "ticket sold out and no other ticket arrives in time within the budget: stop and report with final_answer"
+            if t["id"] in self.failed_items() or (limit and t["arrive"] > limit):
+                continue
+            check = budget_check("intercity", t["id"], route_id, self.budget)
+            if check["ok"] and (self.hotel_booked() or check["total_after"] + self.cheapest_hotel() <= self.budget):
+                return t
+        return None
+
+    def next_hotel(self) -> str | None:
+        """Id of the cheapest untried hotel that fits the budget."""
+        for h in sorted(env.ACCOMMODATIONS, key=lambda k: env.ACCOMMODATIONS[k]["price"]):
+            if h not in self.failed_items() and budget_check("hotel", h, self.approval.approved_route, self.budget)["ok"]:
+                return h
+        return None
 
     def fallback(self, item: tuple[str, str] | None) -> str:
         """What to do after a failed booking, so the LLM does not have to search again."""
         if item and item[0] == "intercity":
-            return self.next_ticket()
-        failed = {b["item_id"] for b in env.snapshot()["bookings"] if b["status"] == "failed"}
-        left = [a for a in sorted(env.ACCOMMODATIONS, key=lambda k: env.ACCOMMODATIONS[k]["price"])
-                if a not in failed and budget_check("hotel", a, self.approval.approved_route, self.budget)["ok"]]
-        return (f"hotel failed: book {left[0]} next (the guard still checks the budget)" if left
+            t = self.next_ticket()
+            return (f"ticket sold out: book {t['id']} next (arrives {t['arrive']}, Rp{t['price']:,})" if t else
+                    "ticket sold out and no other ticket arrives in time within the budget: stop and report with final_answer")
+        hotel = self.next_hotel()
+        return (f"hotel failed: book {hotel} next (the guard still checks the budget)" if hotel
                 else "no other hotel is left: stop and report with final_answer")
 
     def refuse(self, reason: str) -> dict:
