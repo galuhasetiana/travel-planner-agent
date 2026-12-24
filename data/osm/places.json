@@ -1,0 +1,74 @@
+{
+  "Braga": {
+    "lat": -6.916893,
+    "lon": 107.609172,
+    "query": "Jalan Braga, Bandung, Indonesia",
+    "source": "nominatim"
+  },
+  "Gedung Sate": {
+    "lat": -6.902498,
+    "lon": 107.618775,
+    "query": "Gedung Sate, Bandung, Indonesia",
+    "source": "nominatim"
+  },
+  "Farmhouse Lembang": {
+    "lat": -6.83217,
+    "lon": 107.605751,
+    "query": "Farmhouse Lembang, Indonesia",
+    "source": "nominatim"
+  },
+  "Tangkuban Perahu": {
+    "lat": -6.761657,
+    "lon": 107.617513,
+    "query": "Gunung Tangkuban Parahu, Indonesia",
+    "source": "nominatim"
+  },
+  "Dusun Bambu": {
+    "lat": -6.789465,
+    "lon": 107.57951,
+    "query": "Dusun Bambu, Lembang, Indonesia",
+    "source": "nominatim"
+  },
+  "Floating Market Lembang": {
+    "lat": -6.818828,
+    "lon": 107.618031,
+    "query": "Floating Market Lembang, Indonesia",
+    "source": "nominatim"
+  },
+  "Museum Geologi": {
+    "lat": -6.900342,
+    "lon": 107.620961,
+    "query": "Museum Geologi, Bandung, Indonesia",
+    "source": "nominatim"
+  },
+  "Trans Studio Bandung": {
+    "lat": -6.924702,
+    "lon": 107.636097,
+    "query": "Trans Studio Bandung, Indonesia",
+    "source": "nominatim"
+  },
+  "Saung Angklung Udjo": {
+    "lat": -6.898269,
+    "lon": 107.655297,
+    "query": "Saung Angklung Udjo, Bandung, Indonesia",
+    "source": "nominatim"
+  },
+  "Kawah Putih": {
+    "lat": -7.166118,
+    "lon": 107.402267,
+    "query": "Kawah Putih, Indonesia",
+    "source": "nominatim"
+  },
+  "Cihampelas Walk": {
+    "lat": -6.89382,
+    "lon": 107.605566,
+    "query": "Cihampelas Walk, Bandung, Indonesia",
+    "source": "nominatim"
+  },
+  "Taman Hutan Raya Djuanda": {
+    "lat": -6.841169,
+    "lon": 107.650378,
+    "query": "Taman Hutan Raya Ir. H. Juanda, Indonesia",
+    "source": "nominatim"
+  }
+}

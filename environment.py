@@ -2,9 +2,13 @@
 environment.py — shared simulated environment for Version A and Version C.
 Owner: package 1.  Version B (LLM-only) must NOT import this file.
 
-Data: data/destinations.json, data/hotels.json, data/transport.json (simulated for now);
-the road graph is simulated below until the OSM step (#7, #10) replaces it.
-The function signatures (the contract in the blueprint) stay the same in both phases.
+Data: data/destinations.json, data/hotels.json, data/transport.json (simulated).
+Road graph, chosen by the environment variable DATA_SOURCE:
+  sim (default)  the hand-made graph SIM_EDGES below (numbers of the assignment document)
+  osm            road distances and travel times from OpenStreetMap, read from
+                 data/osm/matrix.json (built once by scripts/build_osm_data.py); places outside
+                 the downloaded area are not available in this mode
+The function signatures (the contract in the blueprint) are the same in both modes.
 
 All prices, rooms, seats, opening hours and style tags are SIMULATED.
 """
@@ -12,6 +16,7 @@ All prices, rooms, seats, opening hours and style tags are SIMULATED.
 import copy
 import itertools
 import json
+import os
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -20,6 +25,8 @@ import networkx as nx
 from common.scenarios import SCENARIOS
 
 DATA_DIR = Path(__file__).parent / "data"
+DATA_SOURCE = os.getenv("DATA_SOURCE", "sim").strip().lower() or "sim"
+OSM_MATRIX = Path(os.getenv("OSM_MATRIX", str(DATA_DIR / "osm" / "matrix.json")))
 
 # ---------------------------------------------------------------------------
 # 1. Destinations and location graph (SIMULATED until the OSM step, #7-#10)
@@ -70,6 +77,37 @@ KNOWN_ROUTE_IDS = {
     ("Farmhouse Lembang", "Braga", "Gedung Sate"): "RT2",
     ("Gedung Sate", "Farmhouse Lembang", "Braga"): "RT3",
 }
+
+OSM_OUTSIDE: list[str] = []   # osm mode: destinations outside the downloaded map area
+
+
+def _osm_graph() -> tuple[nx.Graph, list[str]]:
+    """One edge per pair of destinations: the shortest road between them (see the matrix file)."""
+    if not OSM_MATRIX.exists():
+        raise FileNotFoundError(f"DATA_SOURCE=osm but {OSM_MATRIX} is missing: run python scripts/build_osm_data.py")
+    matrix = json.loads(OSM_MATRIX.read_text(encoding="utf-8"))
+    graph = nx.Graph()
+    for name, place in matrix["places"].items():
+        if name in NAME_TO_ID:
+            graph.add_node(name)
+            DESTINATIONS[NAME_TO_ID[name]]["lat"] = place["lat"]
+            DESTINATIONS[NAME_TO_ID[name]]["lon"] = place["lon"]
+    for pair in matrix["pairs"]:
+        if pair["a"] in graph and pair["b"] in graph:
+            graph.add_edge(pair["a"], pair["b"], km=pair["km"], hours=pair["hours"])
+    return graph, list(matrix.get("outside", []))
+
+
+if DATA_SOURCE == "osm":
+    GRAPH, OSM_OUTSIDE = _osm_graph()
+    KNOWN_ROUTE_IDS = {}          # RT1-RT3 are the document's numbers: sim mode only
+elif DATA_SOURCE != "sim":
+    raise ValueError(f'DATA_SOURCE must be "sim" or "osm", got {DATA_SOURCE!r}')
+
+
+def is_available(name: str) -> bool:
+    """True if routes can be planned to this destination in the current DATA_SOURCE."""
+    return name in GRAPH
 
 # ---------------------------------------------------------------------------
 # 2. Hotels and transport (data/hotels.json, data/transport.json — simulated)
@@ -167,7 +205,7 @@ def get_routes(destinations: list[str], departure_time: str) -> list[dict]:
     global LAST_ROUTES
     LAST_ROUTES = {}
     stops_wanted = list(dict.fromkeys(destinations))  # drop duplicates, keep order
-    if not stops_wanted or any(name not in NAME_TO_ID for name in stops_wanted):
+    if not stops_wanted or any(name not in NAME_TO_ID or not is_available(name) for name in stops_wanted):
         return []
     start = datetime.strptime(departure_time, "%H:%M")
     visit_h = sum(DESTINATIONS[NAME_TO_ID[n]]["visit_h"] for n in stops_wanted)
@@ -247,7 +285,7 @@ def search_destinations(styles: list[str], max_fee: int | None = None) -> list[d
     wanted = {s.lower() for s in styles}
     found = []
     for dest_id, d in DESTINATIONS.items():
-        if not wanted & set(d["styles"]):
+        if not wanted & set(d["styles"]) or not is_available(d["name"]):
             continue
         if max_fee is not None and d["entry_fee"] > max_fee:
             continue

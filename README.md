@@ -89,7 +89,23 @@ Git rules: `main` must always run. Work on your package branch and merge through
 ## Data notes
 
 - All prices, room and seat availability, opening hours, and style tags are **simulated**.
-- Final phase: map data and place names come from OpenStreetMap — © OpenStreetMap contributors, ODbL.
+- Road distances come from one of two sources, chosen with `DATA_SOURCE`:
+  - `sim` (default): the hand-made graph in `environment.py`, with the route numbers of the assignment document (RT1 30 km).
+  - `osm`: road distances and travel times from OpenStreetMap, read from `data/osm/matrix.json`.
+    Travel times are free-flow OSM speeds × 1.5 for city traffic (an assumption). Places outside the
+    downloaded area (Kawah Putih) are not available in this mode. Map data © OpenStreetMap contributors, ODbL.
 - Optional weather data: Open-Meteo (CC-BY 4.0).
+
+### Using the OpenStreetMap distances
+
+```
+pip install osmnx
+python scripts/build_osm_data.py         # once, needs internet: writes data/osm/places.json and matrix.json
+set DATA_SOURCE=osm                      # Windows cmd; export DATA_SOURCE=osm on Linux/macOS
+python scripts/check_scenarios.py        # do the scenarios still test what they should?
+python -m pytest -q                      # in osm mode only the tests marked osm run
+```
+
+Only `build_osm_data.py` needs osmnx; the environment reads the JSON file.
 
 

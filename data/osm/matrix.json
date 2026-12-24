@@ -1,0 +1,583 @@
+{
+  "_note": "Road distances between destinations from OpenStreetMap, built by scripts/build_osm_data.py. km = mean of both directions; hours = free-flow travel time x traffic_factor. Data (c) OpenStreetMap contributors, ODbL.",
+  "meta": {
+    "built": "2026-12-24T10:46:30+00:00",
+    "osmnx": "2.1.2",
+    "centre": [
+      -6.8618,
+      107.61973
+    ],
+    "radius_m": 14138,
+    "network_type": "drive",
+    "traffic_factor": 1.5,
+    "attribution": "© OpenStreetMap contributors, ODbL"
+  },
+  "places": {
+    "Braga": {
+      "lat": -6.916893,
+      "lon": 107.609172,
+      "node": 10793585087,
+      "snap_m": 62
+    },
+    "Gedung Sate": {
+      "lat": -6.902498,
+      "lon": 107.618775,
+      "node": 10173744459,
+      "snap_m": 132
+    },
+    "Farmhouse Lembang": {
+      "lat": -6.83217,
+      "lon": 107.605751,
+      "node": 10176126274,
+      "snap_m": 43
+    },
+    "Tangkuban Perahu": {
+      "lat": -6.761657,
+      "lon": 107.617513,
+      "node": 9272951684,
+      "snap_m": 3015
+    },
+    "Dusun Bambu": {
+      "lat": -6.789465,
+      "lon": 107.57951,
+      "node": 4119238397,
+      "snap_m": 167
+    },
+    "Floating Market Lembang": {
+      "lat": -6.818828,
+      "lon": 107.618031,
+      "node": 1942486984,
+      "snap_m": 172
+    },
+    "Museum Geologi": {
+      "lat": -6.900342,
+      "lon": 107.620961,
+      "node": 25450539,
+      "snap_m": 99
+    },
+    "Trans Studio Bandung": {
+      "lat": -6.924702,
+      "lon": 107.636097,
+      "node": 1667731966,
+      "snap_m": 89
+    },
+    "Saung Angklung Udjo": {
+      "lat": -6.898269,
+      "lon": 107.655297,
+      "node": 5471927823,
+      "snap_m": 52
+    },
+    "Cihampelas Walk": {
+      "lat": -6.89382,
+      "lon": 107.605566,
+      "node": 1013390378,
+      "snap_m": 136
+    },
+    "Taman Hutan Raya Djuanda": {
+      "lat": -6.841169,
+      "lon": 107.650378,
+      "node": 1711759175,
+      "snap_m": 440
+    }
+  },
+  "outside": [
+    "Kawah Putih"
+  ],
+  "pairs": [
+    {
+      "a": "Braga",
+      "b": "Gedung Sate",
+      "km": 2.8,
+      "hours": 0.11,
+      "hours_free_flow": 0.07,
+      "km_ab": 2.71,
+      "km_ba": 2.91
+    },
+    {
+      "a": "Braga",
+      "b": "Farmhouse Lembang",
+      "km": 12.1,
+      "hours": 0.36,
+      "hours_free_flow": 0.24,
+      "km_ab": 11.85,
+      "km_ba": 12.32
+    },
+    {
+      "a": "Braga",
+      "b": "Tangkuban Perahu",
+      "km": 22.8,
+      "hours": 0.78,
+      "hours_free_flow": 0.52,
+      "km_ab": 22.77,
+      "km_ba": 22.8
+    },
+    {
+      "a": "Braga",
+      "b": "Dusun Bambu",
+      "km": 18.9,
+      "hours": 0.62,
+      "hours_free_flow": 0.41,
+      "km_ab": 18.65,
+      "km_ba": 19.12
+    },
+    {
+      "a": "Braga",
+      "b": "Floating Market Lembang",
+      "km": 13.4,
+      "hours": 0.47,
+      "hours_free_flow": 0.31,
+      "km_ab": 13.34,
+      "km_ba": 13.38
+    },
+    {
+      "a": "Braga",
+      "b": "Museum Geologi",
+      "km": 3.6,
+      "hours": 0.12,
+      "hours_free_flow": 0.08,
+      "km_ab": 3.76,
+      "km_ba": 3.44
+    },
+    {
+      "a": "Braga",
+      "b": "Trans Studio Bandung",
+      "km": 3.5,
+      "hours": 0.15,
+      "hours_free_flow": 0.1,
+      "km_ab": 3.4,
+      "km_ba": 3.65
+    },
+    {
+      "a": "Braga",
+      "b": "Saung Angklung Udjo",
+      "km": 6.7,
+      "hours": 0.23,
+      "hours_free_flow": 0.16,
+      "km_ab": 6.35,
+      "km_ba": 6.98
+    },
+    {
+      "a": "Braga",
+      "b": "Cihampelas Walk",
+      "km": 3.7,
+      "hours": 0.16,
+      "hours_free_flow": 0.11,
+      "km_ab": 3.52,
+      "km_ba": 3.89
+    },
+    {
+      "a": "Braga",
+      "b": "Taman Hutan Raya Djuanda",
+      "km": 12.0,
+      "hours": 0.55,
+      "hours_free_flow": 0.37,
+      "km_ab": 12.01,
+      "km_ba": 12.05
+    },
+    {
+      "a": "Gedung Sate",
+      "b": "Farmhouse Lembang",
+      "km": 11.4,
+      "hours": 0.35,
+      "hours_free_flow": 0.23,
+      "km_ab": 11.52,
+      "km_ba": 11.36
+    },
+    {
+      "a": "Gedung Sate",
+      "b": "Tangkuban Perahu",
+      "km": 21.2,
+      "hours": 0.74,
+      "hours_free_flow": 0.49,
+      "km_ab": 21.23,
+      "km_ba": 21.2
+    },
+    {
+      "a": "Gedung Sate",
+      "b": "Dusun Bambu",
+      "km": 18.2,
+      "hours": 0.61,
+      "hours_free_flow": 0.41,
+      "km_ab": 18.32,
+      "km_ba": 18.16
+    },
+    {
+      "a": "Gedung Sate",
+      "b": "Floating Market Lembang",
+      "km": 11.8,
+      "hours": 0.45,
+      "hours_free_flow": 0.3,
+      "km_ab": 11.8,
+      "km_ba": 11.78
+    },
+    {
+      "a": "Gedung Sate",
+      "b": "Museum Geologi",
+      "km": 1.1,
+      "hours": 0.05,
+      "hours_free_flow": 0.04,
+      "km_ab": 1.39,
+      "km_ba": 0.83
+    },
+    {
+      "a": "Gedung Sate",
+      "b": "Trans Studio Bandung",
+      "km": 4.3,
+      "hours": 0.2,
+      "hours_free_flow": 0.13,
+      "km_ab": 4.1,
+      "km_ba": 4.5
+    },
+    {
+      "a": "Gedung Sate",
+      "b": "Saung Angklung Udjo",
+      "km": 5.0,
+      "hours": 0.24,
+      "hours_free_flow": 0.16,
+      "km_ab": 4.81,
+      "km_ba": 5.24
+    },
+    {
+      "a": "Gedung Sate",
+      "b": "Cihampelas Walk",
+      "km": 2.3,
+      "hours": 0.12,
+      "hours_free_flow": 0.08,
+      "km_ab": 2.32,
+      "km_ba": 2.29
+    },
+    {
+      "a": "Gedung Sate",
+      "b": "Taman Hutan Raya Djuanda",
+      "km": 10.5,
+      "hours": 0.51,
+      "hours_free_flow": 0.34,
+      "km_ab": 10.47,
+      "km_ba": 10.45
+    },
+    {
+      "a": "Farmhouse Lembang",
+      "b": "Tangkuban Perahu",
+      "km": 14.9,
+      "hours": 0.43,
+      "hours_free_flow": 0.29,
+      "km_ab": 14.92,
+      "km_ba": 14.94
+    },
+    {
+      "a": "Farmhouse Lembang",
+      "b": "Dusun Bambu",
+      "km": 9.1,
+      "hours": 0.26,
+      "hours_free_flow": 0.17,
+      "km_ab": 9.14,
+      "km_ba": 9.14
+    },
+    {
+      "a": "Farmhouse Lembang",
+      "b": "Floating Market Lembang",
+      "km": 3.4,
+      "hours": 0.11,
+      "hours_free_flow": 0.08,
+      "km_ab": 3.67,
+      "km_ba": 3.2
+    },
+    {
+      "a": "Farmhouse Lembang",
+      "b": "Museum Geologi",
+      "km": 11.8,
+      "hours": 0.35,
+      "hours_free_flow": 0.24,
+      "km_ab": 11.85,
+      "km_ba": 11.75
+    },
+    {
+      "a": "Farmhouse Lembang",
+      "b": "Trans Studio Bandung",
+      "km": 15.2,
+      "hours": 0.48,
+      "hours_free_flow": 0.32,
+      "km_ab": 14.92,
+      "km_ba": 15.51
+    },
+    {
+      "a": "Farmhouse Lembang",
+      "b": "Saung Angklung Udjo",
+      "km": 15.5,
+      "hours": 0.53,
+      "hours_free_flow": 0.35,
+      "km_ab": 15.24,
+      "km_ba": 15.78
+    },
+    {
+      "a": "Farmhouse Lembang",
+      "b": "Cihampelas Walk",
+      "km": 11.0,
+      "hours": 0.38,
+      "hours_free_flow": 0.25,
+      "km_ab": 10.73,
+      "km_ba": 11.35
+    },
+    {
+      "a": "Farmhouse Lembang",
+      "b": "Taman Hutan Raya Djuanda",
+      "km": 8.8,
+      "hours": 0.4,
+      "hours_free_flow": 0.27,
+      "km_ab": 8.98,
+      "km_ba": 8.58
+    },
+    {
+      "a": "Tangkuban Perahu",
+      "b": "Dusun Bambu",
+      "km": 21.7,
+      "hours": 0.59,
+      "hours_free_flow": 0.39,
+      "km_ab": 21.71,
+      "km_ba": 21.6
+    },
+    {
+      "a": "Tangkuban Perahu",
+      "b": "Floating Market Lembang",
+      "km": 12.4,
+      "hours": 0.37,
+      "hours_free_flow": 0.24,
+      "km_ab": 12.34,
+      "km_ba": 12.44
+    },
+    {
+      "a": "Tangkuban Perahu",
+      "b": "Museum Geologi",
+      "km": 21.4,
+      "hours": 0.74,
+      "hours_free_flow": 0.5,
+      "km_ab": 21.58,
+      "km_ba": 21.24
+    },
+    {
+      "a": "Tangkuban Perahu",
+      "b": "Trans Studio Bandung",
+      "km": 25.3,
+      "hours": 0.91,
+      "hours_free_flow": 0.6,
+      "km_ab": 25.3,
+      "km_ba": 25.38
+    },
+    {
+      "a": "Tangkuban Perahu",
+      "b": "Saung Angklung Udjo",
+      "km": 24.0,
+      "hours": 0.92,
+      "hours_free_flow": 0.61,
+      "km_ab": 23.98,
+      "km_ba": 23.99
+    },
+    {
+      "a": "Tangkuban Perahu",
+      "b": "Cihampelas Walk",
+      "km": 20.7,
+      "hours": 0.77,
+      "hours_free_flow": 0.51,
+      "km_ab": 20.67,
+      "km_ba": 20.67
+    },
+    {
+      "a": "Tangkuban Perahu",
+      "b": "Taman Hutan Raya Djuanda",
+      "km": 13.0,
+      "hours": 0.53,
+      "hours_free_flow": 0.35,
+      "km_ab": 12.99,
+      "km_ba": 12.99
+    },
+    {
+      "a": "Dusun Bambu",
+      "b": "Floating Market Lembang",
+      "km": 10.3,
+      "hours": 0.27,
+      "hours_free_flow": 0.18,
+      "km_ab": 10.56,
+      "km_ba": 10.09
+    },
+    {
+      "a": "Dusun Bambu",
+      "b": "Museum Geologi",
+      "km": 18.6,
+      "hours": 0.61,
+      "hours_free_flow": 0.41,
+      "km_ab": 18.66,
+      "km_ba": 18.55
+    },
+    {
+      "a": "Dusun Bambu",
+      "b": "Trans Studio Bandung",
+      "km": 22.0,
+      "hours": 0.74,
+      "hours_free_flow": 0.49,
+      "km_ab": 21.72,
+      "km_ba": 22.31
+    },
+    {
+      "a": "Dusun Bambu",
+      "b": "Saung Angklung Udjo",
+      "km": 22.3,
+      "hours": 0.79,
+      "hours_free_flow": 0.53,
+      "km_ab": 22.04,
+      "km_ba": 22.59
+    },
+    {
+      "a": "Dusun Bambu",
+      "b": "Cihampelas Walk",
+      "km": 18.0,
+      "hours": 0.63,
+      "hours_free_flow": 0.42,
+      "km_ab": 17.53,
+      "km_ba": 18.47
+    },
+    {
+      "a": "Dusun Bambu",
+      "b": "Taman Hutan Raya Djuanda",
+      "km": 15.6,
+      "hours": 0.56,
+      "hours_free_flow": 0.37,
+      "km_ab": 15.76,
+      "km_ba": 15.47
+    },
+    {
+      "a": "Floating Market Lembang",
+      "b": "Museum Geologi",
+      "km": 12.0,
+      "hours": 0.45,
+      "hours_free_flow": 0.3,
+      "km_ab": 12.16,
+      "km_ba": 11.82
+    },
+    {
+      "a": "Floating Market Lembang",
+      "b": "Trans Studio Bandung",
+      "km": 15.9,
+      "hours": 0.6,
+      "hours_free_flow": 0.4,
+      "km_ab": 15.88,
+      "km_ba": 15.95
+    },
+    {
+      "a": "Floating Market Lembang",
+      "b": "Saung Angklung Udjo",
+      "km": 14.9,
+      "hours": 0.63,
+      "hours_free_flow": 0.42,
+      "km_ab": 14.92,
+      "km_ba": 14.93
+    },
+    {
+      "a": "Floating Market Lembang",
+      "b": "Cihampelas Walk",
+      "km": 11.2,
+      "hours": 0.47,
+      "hours_free_flow": 0.32,
+      "km_ab": 11.25,
+      "km_ba": 11.24
+    },
+    {
+      "a": "Floating Market Lembang",
+      "b": "Taman Hutan Raya Djuanda",
+      "km": 5.6,
+      "hours": 0.33,
+      "hours_free_flow": 0.22,
+      "km_ab": 5.64,
+      "km_ba": 5.64
+    },
+    {
+      "a": "Museum Geologi",
+      "b": "Trans Studio Bandung",
+      "km": 4.5,
+      "hours": 0.19,
+      "hours_free_flow": 0.13,
+      "km_ab": 4.22,
+      "km_ba": 4.86
+    },
+    {
+      "a": "Museum Geologi",
+      "b": "Saung Angklung Udjo",
+      "km": 4.5,
+      "hours": 0.2,
+      "hours_free_flow": 0.14,
+      "km_ab": 4.57,
+      "km_ba": 4.41
+    },
+    {
+      "a": "Museum Geologi",
+      "b": "Cihampelas Walk",
+      "km": 2.6,
+      "hours": 0.12,
+      "hours_free_flow": 0.08,
+      "km_ab": 2.33,
+      "km_ba": 2.93
+    },
+    {
+      "a": "Museum Geologi",
+      "b": "Taman Hutan Raya Djuanda",
+      "km": 10.7,
+      "hours": 0.51,
+      "hours_free_flow": 0.34,
+      "km_ab": 10.49,
+      "km_ba": 10.83
+    },
+    {
+      "a": "Trans Studio Bandung",
+      "b": "Saung Angklung Udjo",
+      "km": 5.9,
+      "hours": 0.24,
+      "hours_free_flow": 0.16,
+      "km_ab": 6.05,
+      "km_ba": 5.75
+    },
+    {
+      "a": "Trans Studio Bandung",
+      "b": "Cihampelas Walk",
+      "km": 6.4,
+      "hours": 0.29,
+      "hours_free_flow": 0.19,
+      "km_ab": 6.47,
+      "km_ba": 6.39
+    },
+    {
+      "a": "Trans Studio Bandung",
+      "b": "Taman Hutan Raya Djuanda",
+      "km": 14.6,
+      "hours": 0.68,
+      "hours_free_flow": 0.45,
+      "km_ab": 14.62,
+      "km_ba": 14.55
+    },
+    {
+      "a": "Saung Angklung Udjo",
+      "b": "Cihampelas Walk",
+      "km": 6.3,
+      "hours": 0.3,
+      "hours_free_flow": 0.2,
+      "km_ab": 6.36,
+      "km_ba": 6.32
+    },
+    {
+      "a": "Saung Angklung Udjo",
+      "b": "Taman Hutan Raya Djuanda",
+      "km": 13.2,
+      "hours": 0.69,
+      "hours_free_flow": 0.46,
+      "km_ab": 13.23,
+      "km_ba": 13.23
+    },
+    {
+      "a": "Cihampelas Walk",
+      "b": "Taman Hutan Raya Djuanda",
+      "km": 9.9,
+      "hours": 0.54,
+      "hours_free_flow": 0.36,
+      "km_ab": 9.91,
+      "km_ba": 9.92
+    }
+  ]
+}

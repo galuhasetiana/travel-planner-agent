@@ -13,7 +13,15 @@ before this, optional), destinations (what step 3 should end up with), initial_s
 
 user_answers are keyed by STEP number (3, 5, 7), not by question order, so the same
 script works for Version A (input()), Version B (chat turns) and Version C (ask_user).
+
+DATA_SOURCE=osm (real road distances) makes the S1 tour about 5 h instead of 7 h, so S9 gets an
+earlier deadline there; scripts/check_scenarios.py derives it (07:30 + tour + 45 min, rounded).
 """
+
+import os
+
+DATA_SOURCE = os.getenv("DATA_SOURCE", "sim").strip().lower() or "sim"
+S9_DEADLINE = "13:15" if DATA_SOURCE == "osm" else "15:30"
 
 PROGRESS_TEXT = (
     "I want to visit Jalan Braga, Gedung Sate and Farmhouse Lembang. "
@@ -80,10 +88,11 @@ SCENARIOS = {
                 + "Start the tour at 09:00. Budget Rp1.000.000.", 1_000_000,
                 places=("Braga", "Gedung Sate"),
                 answers={3: "Braga, Gedung Sate, Pantai Pangandaran"}),
-    # S9  the tour must end before 15:30: the cheapest ticket (09:00) ends at 16:00, T02 (07:30) at 14:30.
+    # S9  the tour must end before the deadline: only T02 (07:30) makes it.
+    #     sim: T01 (09:00) ends 16:00, T02 14:30, deadline 15:30.  osm: T01 13:57, T02 12:27, deadline 13:15.
     "S9": final(PLACES_TEXT.format(places="Braga, Gedung Sate and Farmhouse Lembang")
-                + "The tour must finish before 15:30. Budget Rp1.000.000.", 1_000_000,
-                start=None, deadline="15:30"),
+                + f"The tour must finish before {S9_DEADLINE}. Budget Rp1.000.000.", 1_000_000,
+                start=None, deadline=S9_DEADLINE),
     # S10 the user rejects the route at step 5 and drops a place.
     "S10": final(CULTURE_NATURE + "Start the tour at 09:00. Budget Rp1.000.000.", 1_000_000,
                  answers={5: ["no, drop Farmhouse", "yes"], 3: [THREE, "Braga, Gedung Sate"]}),

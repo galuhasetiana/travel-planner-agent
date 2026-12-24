@@ -16,3 +16,7 @@ outputs/*
 .vscode/
 .idea/
 .DS_Store
+
+# OpenStreetMap road network (large; rebuilt by scripts/build_osm_data.py). places.json and matrix.json are committed.
+data/osm/*.graphml
+cache/
