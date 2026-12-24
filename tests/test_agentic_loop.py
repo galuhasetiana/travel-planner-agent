@@ -31,6 +31,19 @@ def outputs(tmp_path, monkeypatch):
     monkeypatch.setattr(result, "OUTPUT_DIR", tmp_path)
 
 
+@pytest.fixture(autouse=True)
+def request_reader(monkeypatch):
+    """Replace the LLM call that reads the request: a reader that gets every fact right.
+    (The request reading itself is tested in tests/test_request.py.)"""
+    from agentic_ai import llm
+    from agentic_ai.request import RequestFacts, facts_from_rules
+
+    def perfect(messages, model_cls):
+        return RequestFacts(**facts_from_rules(messages[-1]["content"])), None, {}
+
+    monkeypatch.setattr(llm, "ask_json", perfect)
+
+
 def script(monkeypatch, steps, tokens=1000):
     """Replace the LLM: each call returns the next scripted step (or an error string)."""
     calls = []
@@ -51,7 +64,7 @@ def test_s1_replans_after_h1_fails(monkeypatch, tmp_path):
     r = app.run("P1")
     assert [b["status"] for b in r.bookings] == ["failed", "confirmed"]
     assert r.route_id == "RT1" and r.all_booked and r.total_cost == 300_000 and r.within_budget   # 60k + 40k entry + 200k
-    assert r.llm_calls == 8 and r.final_text == "Booked Dago Backpacker."
+    assert r.llm_calls == 1 + 8 and r.final_text == "Booked Dago Backpacker."
     assert env.snapshot()["rooms"] == {"H1": 0, "H2": 2, "H3": 2}
     assert (tmp_path / "P1_C_1_report.md").exists() and (tmp_path / "P1_C_1.txt").exists()
 
@@ -107,21 +120,23 @@ def test_run_ends_after_report_even_without_final_answer(monkeypatch):
 def test_invalid_reply_counts_and_step_limit(monkeypatch):
     script(monkeypatch, ["invalid step (action: bad)"])
     r = app.run("P1")
-    assert r.llm_calls == app.MAX_STEPS and r.bookings == [] and r.report_file   # report still written
+    assert r.llm_calls == 1 + app.MAX_STEPS and r.bookings == [] and r.report_file   # report still written
 
 
 def test_history_is_trimmed_near_the_context_limit(monkeypatch):
     calls = script(monkeypatch, [ROUTES, ASK5, SEARCH, FINAL], tokens=15_000)   # above 85 %
     r = app.run("P1")
     # 1st call over the limit -> trim; 2nd (trimmed) call still over -> stop, report still written
-    assert len(calls) == 2 and r.llm_calls == 2 and r.report_file
+    assert len(calls) == 2 and r.llm_calls == 1 + 2 and r.report_file
     assert calls[1][0]["role"] == "system" and calls[1][2]["content"].startswith("CURRENT STATE")
 
 
 def test_ollama_down_is_reported_not_raised(monkeypatch):
     def down(messages):
         raise ConnectionError("Failed to connect to Ollama")
+    from agentic_ai import llm
     monkeypatch.setattr(app, "next_step", down)
+    monkeypatch.setattr(llm, "ask_json", lambda *a: down(None))   # the request reader falls back to rules
     r = app.run("P1")
     assert r.llm_calls == 0 and r.report_file
 
@@ -246,4 +261,4 @@ def test_final_answer_with_half_the_plan_booked_is_sent_back(monkeypatch):
 def test_nudges_are_limited_so_an_impossible_plan_still_ends(monkeypatch):
     script(monkeypatch, [ROUTES9, ASK5, LOCAL, SEARCH, ASK7, FINAL])
     r = app.run("S5")
-    assert r.bookings == [] and r.llm_calls == 5 + 1 + app.MAX_NUDGES
+    assert r.bookings == [] and r.llm_calls == 1 + 5 + 1 + app.MAX_NUDGES
