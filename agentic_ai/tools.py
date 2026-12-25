@@ -140,7 +140,9 @@ def _search_transport(kind, origin=None, route_id=None, arrive_by=None) -> dict:
     if kind not in ("intercity", "local"):
         raise ToolArgError(f'kind must be "intercity" (ticket to Bandung) or "local" (during the tour), got {kind!r}')
     if kind == "local" and (not route_id or env.get_route(str(route_id).strip()) is None):
-        raise ToolArgError("local transport is priced per km of a route: pass the route_id from get_routes")
+        valid = list(env.LAST_ROUTES)[:MAX_ITEMS]
+        raise ToolArgError("local transport is priced per km of a route: pass the route_id from get_routes, not "
+                           f"{route_id!r}. " + (f"Valid route ids: {valid}" if valid else "Call get_routes first"))
     found = env.search_transport(kind, origin, str(route_id).strip() if route_id else None)
     if kind == "intercity" and arrive_by:       # only tickets that arrive in time
         limit = _time(arrive_by)

@@ -262,3 +262,59 @@ def test_nudges_are_limited_so_an_impossible_plan_still_ends(monkeypatch):
     script(monkeypatch, [ROUTES9, ASK5, LOCAL, SEARCH, ASK7, FINAL])
     r = app.run("S5")
     assert r.bookings == [] and r.llm_calls == 1 + 5 + 1 + app.MAX_NUDGES
+
+
+# ---- hints follow the state (the loops seen in osm mode) ----------------------------------------
+def reply_to(calls, n):
+    """The tool message the LLM got for its n-th step (1-based)."""
+    return calls[n][-2]["content"]
+
+
+def test_repeat_before_step_5_points_to_step_5(monkeypatch):
+    """S1/S5/S10: local transport searched twice before the route is approved."""
+    calls = script(monkeypatch, [ROUTES9, LOCAL, LOCAL, FINAL])
+    app.run("S1")
+    assert "step=5 and route_id RT1" in reply_to(calls, 3) and "step=7" not in reply_to(calls, 3)
+
+
+def test_repeat_after_step_5_points_to_the_missing_search(monkeypatch):
+    calls = script(monkeypatch, [ROUTES9, ASK5, LOCAL, LOCAL, SEARCH, SEARCH, FINAL])
+    app.run("S1")
+    assert "search_accommodations" in reply_to(calls, 4) and "step=7" in reply_to(calls, 6)
+
+
+def test_a_wrong_route_id_is_answered_with_the_right_one(monkeypatch):
+    """S6/S11: the LLM shortens the route id."""
+    wrong = S("ask_user", question="ok?", step=5, route_id="RT-D01-D03")
+    calls = script(monkeypatch, [ROUTES9, S("search_transport", kind="local", route_id="RT-D01-D03"), wrong, FINAL])
+    app.run("S1")
+    assert "RT1" in reply_to(calls, 2) and "route_id RT1" in reply_to(calls, 3)
+
+
+def test_after_a_full_hotel_the_nudge_names_the_next_hotel(monkeypatch):
+    """S7: the report is refused, then repeated; both answers name H2."""
+    calls = script(monkeypatch, [ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, BOOK_L01, BOOK_H1, REPORT, REPORT, FINAL])
+    app.run("S1")
+    assert "book_accommodation H2" in reply_to(calls, 9) and "book_accommodation H2" in reply_to(calls, 10)
+
+
+def test_an_unaffordable_plan_may_end_at_once(monkeypatch):
+    """S2: no ticket leaves money for a hotel, so final_answer is accepted without nudges."""
+    calls = script(monkeypatch, [ROUTES9, ASK5, LOCAL, SEARCH, ASK7, BOOK_T01, FINAL])
+    r = app.run("S2")
+    assert len(calls) == 7 and r.final_text and r.bookings == []
+
+
+def test_step_3_is_not_asked_a_third_time_for_the_same_answer(monkeypatch):
+    """S8: the user keeps naming a place that is not in the database."""
+    ask3 = S("ask_user", question="Which places?", step=3)
+    calls = script(monkeypatch, [ask3, ask3, ask3, FINAL])
+    r = app.run("S8")
+    assert len(r.user_turns) == 2 and "already answered" in reply_to(calls, 3)
+
+
+def test_a_rejected_route_is_not_offered_again(monkeypatch):
+    """S10: after the user says no, the hint asks for a new plan."""
+    calls = script(monkeypatch, [ROUTES9, ASK5, LOCAL, LOCAL, FINAL])
+    app.run("S10")
+    assert "did not approve" in reply_to(calls, 4)
