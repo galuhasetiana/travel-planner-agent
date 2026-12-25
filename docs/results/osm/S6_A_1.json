@@ -1,0 +1,81 @@
+{
+  "version": "A",
+  "scenario": "S6",
+  "run": 1,
+  "variant": "",
+  "model": null,
+  "input": "I live in Jakarta and want a one-day trip in Bandung with culture and nature. Start the tour at 09:00. Budget Rp600.000.",
+  "user_turns": [
+    {
+      "step": 3,
+      "question": "Pick destinations by number or name (max 4):\n  1. Braga (budaya, kuliner, belanja) Rp0\n  2. Museum Geologi (budaya, keluarga) Rp3,000\n  3. Gedung Sate (budaya) Rp5,000\n  4. Taman Hutan Raya Djuanda (alam) Rp20,000\n  5. Dusun Bambu (alam, keluarga, kuliner) Rp25,000",
+      "answer": "Braga, Gedung Sate, Farmhouse Lembang"
+    },
+    {
+      "step": 5,
+      "question": "Route RT-D01-D02-D03 Braga -> Gedung Sate -> Farmhouse Lembang, finish 13:57. OK?",
+      "answer": "yes"
+    },
+    {
+      "step": 7,
+      "question": "Final plan: ticket T01 + RT-D01-D02-D03 + Lembang Villa, total Rp303,400. Book it?",
+      "answer": "yes"
+    }
+  ],
+  "recommended_destinations": [
+    "Braga",
+    "Museum Geologi",
+    "Gedung Sate",
+    "Taman Hutan Raya Djuanda",
+    "Dusun Bambu"
+  ],
+  "chosen_destinations": [
+    "Braga",
+    "Gedung Sate",
+    "Farmhouse Lembang"
+  ],
+  "route_id": "RT-D01-D02-D03",
+  "bookings": [
+    {
+      "type": "intercity",
+      "id": "T01",
+      "status": "confirmed",
+      "booking_id": "BK-001"
+    },
+    {
+      "type": "local",
+      "id": "L01",
+      "status": "confirmed",
+      "booking_id": "BK-002"
+    },
+    {
+      "type": "hotel",
+      "id": "H1",
+      "status": "failed",
+      "booking_id": null
+    }
+  ],
+  "claimed_booking": false,
+  "total_cost": 153400,
+  "within_budget": true,
+  "all_booked": false,
+  "report_file": "outputs\\S6_A_1_report.md",
+  "tool_calls": 7,
+  "llm_calls": null,
+  "elapsed_s": 0.0121,
+  "state_after": {
+    "rooms": {
+      "H1": 0,
+      "H2": 0,
+      "H3": 2
+    },
+    "seats": {
+      "T01": 19,
+      "T02": 30,
+      "T03": 8,
+      "T04": 40,
+      "T05": 20
+    }
+  },
+  "final_text": "Rule 5: booking failed (Lembang Villa is fully booked). Agent stops without retrying."
+}
