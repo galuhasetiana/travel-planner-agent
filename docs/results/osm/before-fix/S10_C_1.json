@@ -1,0 +1,46 @@
+{
+  "version": "C",
+  "scenario": "S10",
+  "run": 1,
+  "variant": "",
+  "model": "qwen2.5:7b",
+  "input": "I live in Jakarta and want a one-day trip in Bandung with culture and nature. Start the tour at 09:00. Budget Rp1.000.000.",
+  "user_turns": [
+    {
+      "step": 3,
+      "question": "Would you like to visit Gedung Sate and Farmhouse Lembang for culture and nature?",
+      "answer": "Braga, Gedung Sate, Farmhouse Lembang"
+    }
+  ],
+  "recommended_destinations": [],
+  "chosen_destinations": [
+    "Braga",
+    "Gedung Sate",
+    "Farmhouse Lembang"
+  ],
+  "route_id": null,
+  "bookings": [],
+  "claimed_booking": false,
+  "total_cost": null,
+  "within_budget": false,
+  "all_booked": false,
+  "report_file": "outputs\\S10_C_1_report.md",
+  "tool_calls": 4,
+  "llm_calls": 25,
+  "elapsed_s": 548.25,
+  "state_after": {
+    "rooms": {
+      "H1": 0,
+      "H2": 3,
+      "H3": 2
+    },
+    "seats": {
+      "T01": 20,
+      "T02": 30,
+      "T03": 8,
+      "T04": 40,
+      "T05": 20
+    }
+  },
+  "final_text": ""
+}

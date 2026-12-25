@@ -1,0 +1,11 @@
+scenario,version,variant,run,model,temperature,seed,total_cost,within_budget,all_booked,claimed_booking,tour_finish,meets_deadline,bookings,tool_calls,llm_calls,elapsed_s,report_file
+S1,C,,1,qwen2.5:7b,0.0,1,,False,False,False,,,,4,25,638.91,
+S2,C,,1,qwen2.5:7b,0.0,1,68400,True,False,False,,,,5,25,501.31,
+S5,C,,1,qwen2.5:7b,0.0,1,,False,False,False,,,,4,25,573.53,
+S6,C,,1,qwen2.5:7b,0.0,1,,False,False,False,,,,10,25,522.72,
+S7,C,,1,qwen2.5:7b,0.0,1,153400,True,False,False,13:57,,T01:confirmed;L01:confirmed;H1:failed,7,25,460.89,
+S8,C,,1,qwen2.5:7b,0.0,1,,False,False,False,,,,6,25,812.89,
+S9,C,,1,qwen2.5:7b,0.0,1,418400,True,True,False,12:27,True,T02:confirmed;L01:confirmed;H1:failed;H2:confirmed,10,16,358.29,
+S10,C,,1,qwen2.5:7b,0.0,1,,False,False,False,,,,4,25,548.25,
+S11,C,,1,qwen2.5:7b,0.0,1,,False,False,False,,,,5,25,515.11,
+S12,C,,1,qwen2.5:7b,0.0,1,372000,True,True,False,14:12,,T01:confirmed;L01:confirmed;H1:failed;H2:confirmed,14,20,516.89,
