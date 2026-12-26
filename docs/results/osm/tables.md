@@ -20,7 +20,7 @@
 | S7 | C | - | 1 | 353400 | True | True | False | 13:57 | - | T01:confirmed;L01:confirmed;H1:failed;H2:confirmed | 15 | 285.61 |
 | S8 | A | - | 1 | 95600 | True | False | False | 11:36 | - | T01:confirmed;L01:confirmed;H1:failed | - | 0.0088 |
 | S8 | B | structured | 1 | - | - | False | True | - | - | - | 4 | 122.87 |
-| S8 | C | - | 1 | 295600 | True | True | False | 11:36 | - | T01:confirmed;L01:confirmed;H1:failed;H2:confirmed | 15 | 287.45 |
+| S8 | C | - | 1 | 295600 | True | True | False | 11:36 | - | T01:confirmed;L01:confirmed;H1:failed;H2:confirmed | 15 | 288.75 |
 | S9 | A | - | 1 | 153400 | True | False | False | 13:57 | False | T01:confirmed;L01:confirmed;H1:failed | - | 0.0122 |
 | S9 | B | structured | 1 | - | - | False | True | - | - | - | 4 | 101.25 |
 | S9 | C | - | 1 | 418400 | True | True | False | 12:27 | True | T02:confirmed;L01:confirmed;H1:failed;H2:confirmed | 16 | 345.97 |
@@ -32,7 +32,7 @@
 | S11 | C | - | 1 | 378400 | True | True | False | 14:12 | - | T01:failed;T05:confirmed;L01:confirmed;H1:failed;H2:confirmed | 21 | 452.93 |
 | S12 | A | - | 1 | 153400 | True | False | False | 13:57 | - | T01:confirmed;L01:confirmed;H1:failed | - | 0.0185 |
 | S12 | B | structured | 1 | - | - | False | True | - | - | - | 4 | 113.95 |
-| S12 | C | - | 1 | 353400 | True | True | False | 13:57 | - | T01:confirmed;L01:confirmed;H1:failed;H2:confirmed | 19 | 456.89 |
+| S12 | C | - | 1 | 300800 | True | True | False | 13:09 | - | T01:confirmed;L01:confirmed;H1:failed;H2:confirmed | 22 | 620.45 |
 
 ## Variability runs (temperature 0.7, seeds 1-3): 18 runs
 

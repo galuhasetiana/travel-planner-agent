@@ -8,12 +8,12 @@
   "user_turns": [
     {
       "step": 5,
-      "question": "Do you want to visit Braga and Gedung Sate in the order recommended? The tour will start at 09:00 and finish by 11:36.",
+      "question": "Do you want to visit Braga and Gedung Sate in the order: Braga -> Gedung Sate? Pantai Pangandaran is not available.",
       "answer": "yes"
     },
     {
       "step": 7,
-      "question": "Do you want to confirm the one-day trip to Bandung with the following plan? Start at 09:00, visit Braga and Gedung Sate in the order recommended, travel by bus ekonomi from Jakarta, and stay at Lembang Villa for one night.",
+      "question": "Do you want to book the trip to visit Braga and Gedung Sate in the order: Braga -> Gedung Sate, with a ticket from Jakarta at 06:00, local transport for the route RT-D01-D02, and stay at Lembang Villa for one night?",
       "answer": "yes"
     }
   ],
@@ -54,9 +54,9 @@
   "within_budget": true,
   "all_booked": true,
   "report_file": "outputs\\S8_C_1_report.md",
-  "tool_calls": 11,
+  "tool_calls": 10,
   "llm_calls": 15,
-  "elapsed_s": 287.45,
+  "elapsed_s": 288.75,
   "state_after": {
     "rooms": {
       "H1": 0,
@@ -71,5 +71,5 @@
       "T05": 20
     }
   },
-  "final_text": "Your one-day trip to Bandung is confirmed. You will start your journey at 06:00 from Jakarta by bus ekonomi and arrive in Bandung by 09:00. The local transport for the route RT-D01-D02 will be a mobil online, costing Rp5,600. You will visit Braga and Gedung Sate in the recommended order. For accommodation, you will stay at Dago Backpacker from 11:36 onwards, costing Rp200,000. Enjoy your trip!"
+  "final_text": "Your one-day trip to Bandung is confirmed. You will visit Braga and Gedung Sate in the order: Braga -> Gedung Sate. Your journey starts at 06:00 from Jakarta and ends at 11:36 in Bandung. You will stay at Dago Backpacker for one night. The total cost is Rp295,600. Pantai Pangandaran is not available."
 }
