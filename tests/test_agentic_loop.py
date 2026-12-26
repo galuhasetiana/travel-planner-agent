@@ -352,9 +352,18 @@ def test_an_unavailable_place_is_named_to_the_user(monkeypatch, first_route):
     """S8: the LLM drops the place without a word; the question and the final answer still name it."""
     calls = script(monkeypatch, [PANGANDARAN, DUO, ask5(), FINAL])
     r = app.run("S8")
-    assert "tell the user" in reply_to(calls, 1)
+    assert "get_routes with only ['Braga', 'Gedung Sate']" in reply_to(calls, 1)
     assert "Pantai Pangandaran is not available." in r.user_turns[0]["question"]
     assert "Pantai Pangandaran is not available." in r.final_text
+
+
+def test_a_route_through_every_known_place_is_refused(monkeypatch):
+    """S8: the LLM once planned all 11 places (20 million visiting orders, almost 4 hours)."""
+    every = S("get_routes", destinations=[d["name"] for d in env.DESTINATIONS.values()], departure_time="09:00")
+    calls = script(monkeypatch, [PANGANDARAN, every, FINAL])
+    monkeypatch.setattr(env, "get_routes", lambda *a: pytest.fail("must not compute the routes"))
+    app.run("S8")
+    assert "too many for one day" in reply_to(calls, 2)
 
 
 def test_nothing_is_added_when_the_llm_says_it_itself(monkeypatch, first_route):

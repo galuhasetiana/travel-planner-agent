@@ -29,7 +29,7 @@ def test_get_routes_accepts_llm_spelling():
 
 def test_unknown_place_and_bad_time_are_errors():
     r = run_tool("get_routes", {"destinations": ["Braga", "Pantai Pangandaran"], "departure_time": "08:00"})
-    assert "Pantai Pangandaran" in r["error"] and "Gedung Sate" in r["error"]
+    assert "Pantai Pangandaran" in r["error"] and "only ['Braga']" in r["error"]
     assert "08:00" in run_tool("get_routes", {"destinations": TRIO, "departure_time": "pagi"})["error"]
 
 

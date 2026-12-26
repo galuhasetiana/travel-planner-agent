@@ -27,6 +27,7 @@ from common.budget import budget_check
 from common.report import generate_report
 
 MAX_ITEMS = 5
+MAX_STOPS = 4      # places in a one-day tour (same limit as Version A); every visiting order is computed
 FUZZ_THRESHOLD = 85
 TIME_RE = re.compile(r"^(\d{1,2})[:.](\d{2})$")
 
@@ -70,9 +71,12 @@ def _places(value) -> list[str]:
             names.append(name)
     if unknown:
         known = ", ".join(d["name"] for d in env.DESTINATIONS.values() if env.is_available(d["name"]))
-        raise ToolArgError(f"unknown destination(s) {unknown}: not available. Call get_routes without them and tell "
-                           f"the user so in the step 5 question. Use names from search_destinations: {known}",
-                           unavailable=unknown)
+        advice = (f"Next: call get_routes with only {names}, do not add other places, and say in the step 5 question "
+                  "what is not available") if names else f"Use names from search_destinations: {known}"
+        raise ToolArgError(f"unknown destination(s) {unknown}: not available. {advice}", unavailable=unknown)
+    if len(names) > MAX_STOPS:
+        raise ToolArgError(f"{len(names)} places are too many for one day (at most {MAX_STOPS}). Next: call get_routes "
+                           "with only the places the user asked for")
     return names
 
 
