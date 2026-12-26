@@ -59,7 +59,9 @@ def test_places_outside_the_map_are_not_offered(osm):
     assert "Kawah Putih" not in {d["name"] for d in osm.search_destinations(["alam"])}
     assert osm.get_routes(["Braga", "Kawah Putih"], "09:00") == []
     err = run_tool("get_routes", {"destinations": ["Braga", "Kawah Putih"], "departure_time": "09:00"})["error"]
-    assert "outside the map area" in err and "Kawah Putih," not in err.split("Use names")[1]
+    assert "outside the map area" in err and "only ['Braga']" in err
+    err = run_tool("get_routes", {"destinations": ["Kawah Putih"], "departure_time": "09:00"})["error"]
+    assert "Kawah Putih," not in err.split("Use names")[1]      # not in the list of places to use instead
 
 
 def test_coordinates_are_filled_in(osm):

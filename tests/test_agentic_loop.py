@@ -318,3 +318,93 @@ def test_a_rejected_route_is_not_offered_again(monkeypatch):
     calls = script(monkeypatch, [ROUTES9, ASK5, LOCAL, LOCAL, FINAL])
     app.run("S10")
     assert "did not approve" in reply_to(calls, 4)
+
+
+# ---- places the user must hear about: unavailable (S8) and rained out (S12) --------------------
+PANGANDARAN = S("get_routes", destinations=["Braga", "Gedung Sate", "Pantai Pangandaran"], departure_time="09:00")
+DUO = S("get_routes", destinations=["Braga", "Gedung Sate"], departure_time="09:00")
+# built without validation: get_weather is only a valid action when ENABLE_P1=true
+WEATHER = AgentStep.model_construct(thought="rain?", action="get_weather",
+                                    args={"date": "10 January 2027", "area": "Lembang"})
+INDOOR = S("get_routes", destinations=["Braga", "Gedung Sate", "Museum Geologi"], departure_time="09:00")
+
+
+def ask5(question="Is this route ok?"):
+    """ask_user at step 5 for the first route of the last get_routes, whatever its id is."""
+    return S("ask_user", question=question, step=5, route_id="FIRST")
+
+
+@pytest.fixture
+def first_route(monkeypatch):
+    """Let ask5() name the first known route: the ids depend on the chosen places."""
+    original = app.Controller.act
+
+    def act(self, step):
+        if step.args.get("route_id") == "FIRST":
+            step = AgentStep(thought=step.thought, action=step.action,
+                             args={**step.args, "route_id": next(iter(env.LAST_ROUTES))})
+        return original(self, step)
+
+    monkeypatch.setattr(app.Controller, "act", act)
+
+
+def test_an_unavailable_place_is_named_to_the_user(monkeypatch, first_route):
+    """S8: the LLM drops the place without a word; the question and the final answer still name it."""
+    calls = script(monkeypatch, [PANGANDARAN, DUO, ask5(), FINAL])
+    r = app.run("S8")
+    assert "get_routes with only ['Braga', 'Gedung Sate']" in reply_to(calls, 1)
+    assert "Pantai Pangandaran is not available." in r.user_turns[0]["question"]
+    assert "Pantai Pangandaran is not available." in r.final_text
+
+
+def test_a_route_through_every_known_place_is_refused(monkeypatch):
+    """S8: the LLM once planned all 11 places (20 million visiting orders, almost 4 hours)."""
+    every = S("get_routes", destinations=[d["name"] for d in env.DESTINATIONS.values()], departure_time="09:00")
+    calls = script(monkeypatch, [PANGANDARAN, every, FINAL])
+    monkeypatch.setattr(env, "get_routes", lambda *a: pytest.fail("must not compute the routes"))
+    app.run("S8")
+    assert "too many for one day" in reply_to(calls, 2)
+
+
+def test_nothing_is_added_when_the_llm_says_it_itself(monkeypatch, first_route):
+    said = "Pantai Pangandaran is not in our data. Is Braga, Gedung Sate ok?"
+    script(monkeypatch, [PANGANDARAN, DUO, ask5(said), FINAL])
+    assert app.run("S8").user_turns[0]["question"] == said
+
+
+def test_no_notice_in_a_normal_run(monkeypatch, first_route):
+    script(monkeypatch, [ROUTES9, ask5(), FINAL])
+    r = app.run("S1")
+    assert r.user_turns[0]["question"] == "Is this route ok?" and r.final_text == "Booked Dago Backpacker."
+
+
+def test_a_rained_out_place_is_replaced_and_the_user_hears_why(monkeypatch, first_route):
+    """S12: an invented route id and the old route are both answered with "take an indoor place"."""
+    invented = S("ask_user", question="Museum instead?", step=5, route_id="RT-D01-D07-D02")
+    calls = script(monkeypatch, [ROUTES9, WEATHER, invented, ask5(), INDOOR, ask5(), FINAL])
+    r = app.run("S12")
+    for n in (3, 4):
+        assert "Museum Geologi" in reply_to(calls, n) and "call get_routes" in reply_to(calls, n)
+    assert len(r.user_turns) == 1 and "Farmhouse Lembang" not in env.get_route(r.route_id)["stops"]
+    assert "Farmhouse Lembang is outdoors and was left out." in r.user_turns[0]["question"]
+    assert "Rain is forecast in Lembang" in r.final_text
+
+
+def test_another_outdoor_place_in_the_rain_is_refused(monkeypatch, first_route):
+    """S12 in sim mode: Farmhouse was swapped for Dusun Bambu, also outdoors in Lembang."""
+    bambu = S("get_routes", destinations=["Braga", "Gedung Sate", "Dusun Bambu"], departure_time="09:00")
+    calls = script(monkeypatch, [ROUTES9, WEATHER, bambu, ask5(), FINAL])
+    r = app.run("S12")
+    assert r.user_turns == [] and "Dusun Bambu is outdoors" in reply_to(calls, 4)
+
+
+def test_rain_refusals_are_limited_and_the_user_decides(monkeypatch, first_route):
+    """An LLM that keeps offering the outdoor route: the user sees it with the warning."""
+    script(monkeypatch, [ROUTES9, WEATHER] + [ask5()] * (app.MAX_NUDGES + 1) + [FINAL])
+    r = app.run("S12")
+    assert len(r.user_turns) == 1 and r.user_turns[0]["question"].endswith("Farmhouse Lembang is outdoors.")
+
+
+def test_sunny_weather_changes_nothing(monkeypatch, first_route):
+    script(monkeypatch, [ROUTES9, WEATHER, ask5(), FINAL])
+    assert app.run("S1").user_turns[0]["question"] == "Is this route ok?"

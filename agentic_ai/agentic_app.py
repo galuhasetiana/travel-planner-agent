@@ -9,6 +9,9 @@ runs it with tools.run_tool and enforces, in code rather than in the prompt:
   - no book_* before step 7 is approved, and only for the approved route
   - budget_check (tools.check_budget) before every book_*
   - the same call twice in a row is not run again; the LLM gets a hint instead
+  - a route with outdoor places where rain is forecast is sent back for an indoor place (at most
+    MAX_NUDGES times, and not once the user has answered step 5: then it is the user's choice)
+  - a place that is unavailable or rained out is always named to the user (step 5 and final answer)
   - after a successful generate_report the run ends (the model may still say final_answer)
   - at most MAX_STEPS steps; history trimmed above TRIM_AT of the context window
 Every run writes a checklist report, even if the LLM never calls generate_report.
@@ -16,8 +19,11 @@ Every run writes a checklist report, even if the LLM never calls generate_report
 
 import argparse
 import json
+import re
 import sys
 import time
+
+from rapidfuzz import fuzz
 
 import environment as env
 from agentic_ai.approval import Approval
@@ -103,6 +109,10 @@ class Controller:
         self.nudges = 0
         self.searched: set[str] = set()          # "local" / "hotel": final-plan searches since step 5
         self.route_rejected: str | None = None   # the user's answer when step 5 was not a yes
+        self.unavailable: list[str] = []         # places asked for that are not in the data
+        self.rain: dict[str, str] = {}           # outdoor place -> area, where rain is forecast
+        self.picked: list[str] = []              # places of the first routes, before any change for rain
+        self.rain_refusals = 0
 
     def act(self, step: AgentStep) -> dict:
         call = (step.action, json.dumps(step.args, sort_keys=True, ensure_ascii=False))
@@ -124,8 +134,11 @@ class Controller:
                "route_id": self.approval.approved_route}
         result = run_tool(step.action, step.args, ctx)
         self.tool_calls += 1
+        self.unavailable += [p for p in result.get("unavailable", []) if p not in self.unavailable]
         if "error" not in result:
             self.approval.observe(step.action)
+            if step.action == "get_weather" and result["rain"]:
+                self.rain.update(dict.fromkeys(result["outdoor_places"], result["area"]))
             if step.action == "search_accommodations":
                 self.searched.add("hotel")
             if step.action == "search_transport" and step.args.get("kind") == "local":
@@ -133,6 +146,7 @@ class Controller:
             if step.action == "get_routes":
                 self.route_rejected = None
                 self.approval.chosen_destinations = result["items"][0]["stops"]
+                self.picked = self.picked or result["items"][0]["stops"]
             if step.action == "generate_report":
                 self.report = result
                 result = {**result, "note": "report written; reply with final_answer now"}
@@ -149,6 +163,12 @@ class Controller:
         if step == 5 and env.get_route(str(args.get("route_id"))) is None:
             return self.refuse(f"ask_user at step 5 needs the route_id of a route from get_routes, not "
                                f"{args.get('route_id')!r}. {self.next_hint()}")
+        if step == 5:
+            stops = env.get_route(args["route_id"])["stops"]
+            if (hint := self.rain_hint(stops)) and self.rain_refusals < MAX_NUDGES:
+                self.rain_refusals += 1
+                return self.refuse(hint)
+            args["question"] = self.with_notices(str(args.get("question", "")), stops)
         if step == 3 and self.same_answer_twice():
             return self.refuse(f"the user already answered this twice: {self.user.log[-1]['answer']!r}. Do not ask "
                                "again: call get_routes with only the places that are in the database, and say in the "
@@ -157,6 +177,8 @@ class Controller:
         if step == 5 and "answer" in result:
             self.searched.clear()
             self.route_rejected = None if self.approval.approved_route == args["route_id"] else result["answer"]
+            if self.route_rejected is not None:
+                self.picked = []                 # the user changes the places: the next routes are the new choice
         if "answer" in result:
             self.log("User", f"step {step}: {args.get('question', '')} -> {result['answer']!r}")
         else:
@@ -194,6 +216,36 @@ class Controller:
             result = {**result, "next": self.fallback(item)}
         return result
 
+    def rain_hint(self, stops: list[str]) -> str | None:
+        """Which stops to replace because of rain, or None. Silent once the user has answered step 5."""
+        wet = [s for s in stops if s in self.rain]
+        if not wet or any(turn["step"] == 5 for turn in self.user.log):
+            return None
+        keep = [s for s in stops if s not in wet]
+        indoor = [d["name"] for d in env.DESTINATIONS.values()
+                  if not d["outdoor"] and d["name"] not in stops and env.is_available(d["name"])]
+        return (f"rain is forecast in {self.rain[wet[0]]} and {', '.join(wet)} is outdoors. Next: call get_routes with "
+                f"{keep} plus an indoor place from {indoor}, then ask_user with step=5 and tell the user why")
+
+    def with_notices(self, text: str, stops: list[str]) -> str:
+        """The text for the user, completed with the facts about places that the LLM left out.
+
+        stops are the places of the route the text is about. An addition is logged as [Check], so
+        the trace shows what the LLM said itself.
+        """
+        notices = [(p, r"not |n't|unavailable|unfortunately|tidak|no longer", f"{p} is not available.")
+                   for p in self.unavailable]
+        for place in self.picked if stops else []:
+            if place in self.rain:
+                notices.append((place, r"rain|weather|hujan|cuaca",
+                                f"Rain is forecast in {self.rain[place]}: {place} is outdoors"
+                                + ("." if place in stops else " and was left out.")))
+        missing = [sentence for place, reason, sentence in notices
+                   if fuzz.partial_ratio(place.lower(), text.lower()) < 85 or not re.search(reason, text, re.I)]
+        if missing:
+            self.log("Check", f"the LLM did not say it, added by the controller: {' '.join(missing)}")
+        return " ".join([text, *missing]).strip()
+
     def same_answer_twice(self) -> bool:
         """True if the last two questions were step 3 and got the same answer (asking again is no use)."""
         last = [(turn["step"], turn["answer"]) for turn in self.user.log[-2:]]
@@ -217,6 +269,8 @@ class Controller:
         if self.route_rejected is not None:
             return f"The user did not approve the route ({self.route_rejected!r}): call get_routes for a new plan."
         if env.LAST_ROUTES:                      # sorted shortest first
+            if hint := self.rain_hint(next(iter(env.LAST_ROUTES.values()))["stops"]):
+                return hint
             return f"Next: call ask_user with step=5 and route_id {next(iter(env.LAST_ROUTES))} (copy the id exactly)."
         if repeated == "search_destinations":
             return "Next: call ask_user with step=3 so the user can pick places."
@@ -385,7 +439,8 @@ def run(scenario: str, run_no: int = 1, *, interactive: bool = False, text: str 
             history += [assistant_msg(step), tool_msg(ctl.refuse(hint))]
             continue
         if step.action == "final_answer":
-            final_text = str(step.args.get("text", "")).strip()
+            route = env.get_route(ctl.approval.approved_route)
+            final_text = ctl.with_notices(str(step.args.get("text", "")).strip(), route["stops"] if route else [])
             ended_by = "final_answer"
             break
 

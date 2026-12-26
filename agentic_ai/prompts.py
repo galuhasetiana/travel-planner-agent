@@ -26,7 +26,7 @@ EXAMPLE_REPLY = {
 
 # An extra line after step 4, only when get_weather is enabled (ENABLE_P1=true).
 WEATHER_STEP = ("\n4b. Weather: after get_routes, call get_weather (date from the request, area of an outdoor stop such as "
-                "Lembang). If it rains, replace the outdoor places of that area with indoor places from search_destinations, "
+                "Lembang). If it rains, replace the outdoor places of that area with indoor places (outdoor: false), "
                 "call get_routes again, and tell the user why in the step 5 question."
                 if "get_weather" in ACTIONS else "")
 

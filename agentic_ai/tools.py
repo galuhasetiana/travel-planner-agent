@@ -27,6 +27,7 @@ from common.budget import budget_check
 from common.report import generate_report
 
 MAX_ITEMS = 5
+MAX_STOPS = 4      # places in a one-day tour (same limit as Version A); every visiting order is computed
 FUZZ_THRESHOLD = 85
 TIME_RE = re.compile(r"^(\d{1,2})[:.](\d{2})$")
 
@@ -35,7 +36,14 @@ TIME_RE = re.compile(r"^(\d{1,2})[:.](\d{2})$")
 # Argument clean-up: accept what an LLM typically sends, explain what is wrong
 # ---------------------------------------------------------------------------
 class ToolArgError(ValueError):
-    """Bad argument from the LLM. The message is sent back to it as the observation."""
+    """Bad argument from the LLM. The message is sent back to it as the observation.
+
+    unavailable lists place names that are not in the data; the controller makes sure the user hears about them.
+    """
+
+    def __init__(self, message: str, unavailable: list[str] | None = None):
+        super().__init__(message)
+        self.unavailable = unavailable or []
 
 
 def _places(value) -> list[str]:
@@ -63,7 +71,12 @@ def _places(value) -> list[str]:
             names.append(name)
     if unknown:
         known = ", ".join(d["name"] for d in env.DESTINATIONS.values() if env.is_available(d["name"]))
-        raise ToolArgError(f"unknown destination(s) {unknown}. Use names from search_destinations: {known}")
+        advice = (f"Next: call get_routes with only {names}, do not add other places, and say in the step 5 question "
+                  "what is not available") if names else f"Use names from search_destinations: {known}"
+        raise ToolArgError(f"unknown destination(s) {unknown}: not available. {advice}", unavailable=unknown)
+    if len(names) > MAX_STOPS:
+        raise ToolArgError(f"{len(names)} places are too many for one day (at most {MAX_STOPS}). Next: call get_routes "
+                           "with only the places the user asked for")
     return names
 
 
@@ -238,7 +251,7 @@ def run_tool(action: str, args: dict | None, ctx: dict | None = None) -> dict:
             result = {**result, "ignored_args": ignored}
         return result
     except ToolArgError as e:
-        return {"error": str(e)}
+        return {"error": str(e), **({"unavailable": e.unavailable} if e.unavailable else {})}
     except Exception as e:  # last resort: the loop must never crash because of one tool call
         return {"error": f"{action} failed: {type(e).__name__}: {e}"}
 
